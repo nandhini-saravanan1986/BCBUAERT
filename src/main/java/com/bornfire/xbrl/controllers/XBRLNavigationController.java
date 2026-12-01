@@ -156,6 +156,7 @@ import com.bornfire.xbrl.services.UploadMonitorService;
 import com.bornfire.xbrl.services.DaylightDataUploadService;
 import com.bornfire.xbrl.services.ECLDataUploadService;
 import com.bornfire.xbrl.services.StageClassificationBrf40UploadService;
+import com.bornfire.xbrl.services.RealEstateUploadService;
 import com.bornfire.xbrl.services.OvernightForeignCcyUploadService;
 import com.bornfire.xbrl.services.VarPortfolioUploadService;
 import com.bornfire.xbrl.services.SMAFileUploadService;
@@ -189,6 +190,9 @@ public class XBRLNavigationController {
 
 	@Autowired
 	StageClassificationBrf40UploadService stageClassificationBrf40UploadService;
+
+	@Autowired
+	RealEstateUploadService realEstateUploadService;
 	
 	@Autowired
 	RtVarReportLimits_Rep rtvarreportlimits_rep;
@@ -5583,7 +5587,7 @@ System.out.println("sixe==="+excelData.length);
 	        return rtFxPositionService.getUploadedDates();
 	    } else if ("ONFC".equals(reportType)) {
 	        return overnightForeignCcyUploadService.getUploadedDates();
-	    } else if ("STAGE_CLASS_BRF40".equals(reportType)) {
+	    } else if ("STAGE_CLASS_BRF40".equals(reportType) || "BRF_REAL_ESTATE".equals(reportType)) {
 	        return uploadMonitorService.getSuccessfulUploadDatesForReportType(reportType);
 	    } else if ("TR_PLC".equals(reportType)) {
 	        return rtmidFxDealservice.getTreasuryPlacementUploadedDates();
@@ -5721,6 +5725,10 @@ System.out.println("sixe==="+excelData.length);
 	        // Stage Classification BRF40 - weekly ECL stage file
 	        else if ("STAGE_CLASS_BRF40".equals(reportType)) {
 	        	resultMsg = stageClassificationBrf40UploadService.uploadStageClassification(file, toDate, forceUpload);
+	        }
+	        // BRF REAL ESTATE - Excel rows into BRF_REAL_ESTATE
+	        else if ("BRF_REAL_ESTATE".equals(reportType)) {
+	        	resultMsg = realEstateUploadService.uploadRealEstate(file, toDate, forceUpload);
 	        }
 	        else {
 	        	uploadMonitorService.completeFailure(uploadId, "Unsupported Report Type: " + reportType);

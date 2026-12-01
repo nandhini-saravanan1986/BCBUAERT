@@ -137,6 +137,10 @@ public class UploadDataDeleteService {
             case "STAGE_CLASS_BRF40":
                 stageClassificationBrf40UploadService.deleteByReportDate(reportDate);
                 break;
+            case "BRF_REAL_ESTATE":
+                jdbcTemplate.update(
+                        "DELETE FROM BRF_REAL_ESTATE WHERE TRUNC(REPORT_DATE)=TRUNC(?)", sqlDate);
+                break;
             case "SMA":
                 smaFileUploadService.deleteByReportDate(reportDate);
                 break;

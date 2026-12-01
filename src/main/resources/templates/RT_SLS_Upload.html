@@ -331,6 +331,8 @@
 										<option value="ONFC">ONFC - Overnight Foreign Currency</option>
 										<!-- Stage Classification BRF40: weekly ECL stage Excel into BRF_STAGE_CLASSIFICATION_DETAIL -->
 										<option value="STAGE_CLASS_BRF40">Stage Classification BRF40</option>
+										<!-- BRF REAL ESTATE: Excel rows into BRF_REAL_ESTATE -->
+										<option value="BRF_REAL_ESTATE">BRF REAL ESTATE</option>
 									</select>
 								</div>
 							</div>
@@ -761,7 +763,7 @@
 			else if (report === "FXP" || report === "TR_PLC" || report === "TR_INV" || report === "TR_TB"
 				|| report === "TR_SWD" || report === "FWD_RVL" || report === "TR_INV_DEAL_DUMP"
 				|| report === "plcdealdump" || report === "DAY_LIGHT" || report === "MFD" || report === "ECL"
-				|| report === "ONFC" || report === "STAGE_CLASS_BRF40") {
+				|| report === "ONFC" || report === "STAGE_CLASS_BRF40" || report === "BRF_REAL_ESTATE") {
 				appendExcelFormatOptions(formatSelect, true);
 			}
 			else if (report === "VARFILE") {
@@ -1280,7 +1282,15 @@
 		}
 	</script>
 	<script>
+		var uploadRequestRunning = false;
+
 		function uploadFile(forceUpload) {
+
+			// A second click was sending the same file again and storing every row twice.
+			if (uploadRequestRunning) {
+				return;
+			}
+			uploadRequestRunning = true;
 
 			var formData = new FormData();
 
@@ -1302,6 +1312,7 @@
 
 				success: function (response) {
 
+					uploadRequestRunning = false;
 					$("#loader").hide();
 
 					$("#successMessage").text(response);
@@ -1311,6 +1322,7 @@
 
 				error: function (xhr) {
 
+					uploadRequestRunning = false;
 					$("#loader").hide();
 
 					let msg = (xhr.responseText || "").trim();
