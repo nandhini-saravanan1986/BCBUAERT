@@ -56,7 +56,8 @@
 			position: relative;
 			z-index: 10;
 			width: 800px;
-			height: 400px;
+			height: auto;
+			min-height: 400px;
 			display: flex;
 			border-radius: 10px;
 			overflow: hidden;
@@ -155,6 +156,34 @@
 			box-shadow: 0 6px 14px rgba(230, 91, 42, 0.28);
 		}
 
+		/*
+		 * WHAT: The Forget Password button under the Log in button.
+		 * WHY: A user who does not remember the password needs a clear next step.
+		 * HOW: Same size as Log in, but a gold outline so it is not mistaken for Log in.
+		 */
+		.forget-btn {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			width: 100%;
+			height: 45px;
+			margin-top: 12px;
+			background: transparent;
+			border: 2px solid #ffc107;
+			border-radius: 999px;
+			color: #ffc107;
+			font-size: 15px;
+			font-weight: 600;
+			text-decoration: none;
+			box-shadow: none;
+		}
+
+		.forget-btn:hover {
+			background: #ffc107;
+			color: #004481;
+			text-decoration: none;
+		}
+
 		.form-box .log-detail {
 			font-size: 14px;
 			color: #fff;
@@ -245,6 +274,13 @@
 				</div>
 				<button type="submit" class="btn">Log in</button>
 
+				<!--
+					WHAT: Forget Password button under the Log in button.
+					WHY: The user can reset the password without calling the administrator.
+					HOW: It does not submit the login form. If a User Id is already typed, that id is sent to the reset page.
+				-->
+				<a id="forgetLink" class="forget-btn" th:href="@{/forget-password}" onclick="return goForgetPassword();">Forget Password</a>
+
 				<!-- Feedback Messages -->
 				<div class="feedback-msg">
 					<span th:if="${param.error}" th:text="${param.error}">Invalid credentials</span>
@@ -319,6 +355,26 @@
 		try {
 			sessionStorage.removeItem('bobUaeMenuIntroShown');
 		} catch (e) { }
+
+		/*
+		 * WHAT: Opens Forget Password from the login page.
+		 * WHY: The button is inside the login form, but it must not try to log in.
+		 * HOW: Read the User Id box. If it has text, add it to the reset page address.
+		 */
+		function goForgetPassword() {
+			var box = document.querySelector("input[name='userid']");
+			var link = document.getElementById("forgetLink").getAttribute("href");
+			var userId = "";
+			if (box != null) {
+				userId = box.value;
+			}
+			if (userId == null || userId.length == 0) {
+				window.location.href = link;
+				return false;
+			}
+			window.location.href = link + "?userid=" + encodeURIComponent(userId);
+			return false;
+		}
 	</script>
 </body>
 
