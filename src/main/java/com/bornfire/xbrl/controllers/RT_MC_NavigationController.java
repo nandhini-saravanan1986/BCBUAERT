@@ -1404,6 +1404,7 @@ public class RT_MC_NavigationController {
 			@RequestParam(value = "execAction", required = false) String execAction,
 			@RequestParam(value = "execRemarks", required = false) String execRemarks,
 			@RequestParam(value = "retainedFiles", required = false) List<Integer> retainedFiles,
+			@RequestParam(value = "resetExecFlags", required = false) String resetExecFlags,
 			@RequestParam(value = "files", required = false) MultipartFile[] files) {
 
 		try {
@@ -1567,6 +1568,10 @@ public class RT_MC_NavigationController {
 				if (remarks != null && !remarks.trim().isEmpty()) {
 					record.setRemarks(remarks);
 				}
+			}
+			if ("Y".equals(resetExecFlags) && (execRole == null || execRole.trim().isEmpty())) {
+			    record.setCroVerifyFlg(null);
+			    record.setCcoVerifyFlg(null);
 			}
 			if (remarks != null && !remarks.trim().isEmpty()) {
 				record.setRemarks(remarks);
@@ -1914,6 +1919,11 @@ public class RT_MC_NavigationController {
 					boolean isTotalCell = totalRow > 0
 					        && cellName.toUpperCase().startsWith("R" + totalRow + "_")
 					        && (columnCount.getOrDefault(columnKey, 0) > 1 || "bankinformation".equalsIgnoreCase(formMode));
+
+					if (totalRow > 0 && cellName.toUpperCase().startsWith("R" + totalRow + "_")) {
+					    if (!croFlg.isEmpty()) flags.put(cellName + "#CRO", croFlg);
+					    if (!ccoFlg.isEmpty()) flags.put(cellName + "#CCO", ccoFlg);
+					}
 
 					if (isTotalCell) {
 						if ("N".equals(croFlg) || "N".equals(ccoFlg) || "N".equals(verifyFlg)) {

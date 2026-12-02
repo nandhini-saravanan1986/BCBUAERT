@@ -101,6 +101,10 @@ public class RT_MC_TABLE_ALL_Service {
 				jobId, formmode, reportDate, branch, isConsolidated, reportOption, selectedDepartments, specialValues,
 				tableNames);
 		try {
+		// Departments sheet (branch DEPT) and the department / difference downloads (reportOption other than values_*)
+		// carry labels or text in their cells, so they keep the original writing. Only the values download is calculated.
+		MC_DEPT_SHEET_DOWNLOAD.set("DEPT".equalsIgnoreCase(branch)
+				|| (reportOption != null && !reportOption.trim().isEmpty() && !reportOption.toLowerCase().startsWith("values_")));
 		if (specialValues != null && !specialValues.trim().isEmpty()) {
 			logger.info("MC download jobId={} path=not-applicability specialValues={}", jobId, specialValues);
 			setMcProgress(progressMap, jobId, 10);
@@ -226,6 +230,8 @@ public class RT_MC_TABLE_ALL_Service {
 			logger.error("MC download FAILED jobId={} formmode={} reportDate={} branch={} elapsedMs={}", jobId,
 					formmode, reportDate, branch, System.currentTimeMillis() - downloadStarted, e);
 			throw e;
+		} finally {
+			MC_DEPT_SHEET_DOWNLOAD.remove();
 		}
 	}
 
@@ -244,7 +250,7 @@ public class RT_MC_TABLE_ALL_Service {
 		logMcDownload(jobId, "fetching database rows", reportDate, branch, isConsolidated, formmode);
 	    List<RT_MC_TABLE1_ENTITY> dataList = new ArrayList<>();
 
-	    if ("YES".equalsIgnoreCase(isConsolidated)) {
+	    if ("YES".equalsIgnoreCase(isConsolidated) && !"DEPT".equalsIgnoreCase(branch)) {
 	        
 	        List<RT_MC_TABLE1_ENTITY> numData = RT_MC_TABLE1_REPO.findByReportDateAndBranchCode(reportDate, branch);
 	        List<RT_MC_TABLE1_ENTITY> deptData = RT_MC_TABLE1_REPO.findBybranchcode("DEPT");
@@ -375,7 +381,7 @@ public class RT_MC_TABLE_ALL_Service {
 	    List<RT_MC_TABLE2_2_ENTITY> dataList2 = new ArrayList<>();
 	    List<RT_MC_TABLE2_2_ENTITY> deptData2 = null;
 
-	    if ("YES".equalsIgnoreCase(isConsolidated)) {
+	    if ("YES".equalsIgnoreCase(isConsolidated) && !"DEPT".equalsIgnoreCase(branch)) {
 	        
 	        List<RT_MC_TABLE2_1_ENTITY> numData1 = RT_MC_TABLE2_1_REPO.findByReportDateAndBranchCode(reportDate, branch);
 	        List<RT_MC_TABLE2_1_ENTITY> deptData1 = RT_MC_TABLE2_1_REPO.findBybranchcode("DEPT");
@@ -1494,7 +1500,7 @@ public class RT_MC_TABLE_ALL_Service {
 	    List<RT_MC_TABLE3_ENTITY> dataList = new ArrayList<>();
 	    List<RT_MC_TABLE3_ENTITY> deptData = null;
 
-	    if ("YES".equalsIgnoreCase(isConsolidated)) {
+	    if ("YES".equalsIgnoreCase(isConsolidated) && !"DEPT".equalsIgnoreCase(branch)) {
 	        
 	        List<RT_MC_TABLE3_ENTITY> numData = RT_MC_TABLE3_REPO.findByReportDateAndBranchCode(reportDate, branch);
 	        deptData = RT_MC_TABLE3_REPO.findBybranchcode("DEPT");
@@ -2276,7 +2282,7 @@ public class RT_MC_TABLE_ALL_Service {
 					writeTotalCellIfAllocated(row, 19, record.getR22_NO_OUT_UNRES(), deptRecord != null ? deptRecord.getR22_NO_OUT_UNRES() : null, createHelper);
 					writeTotalCellIfAllocated(row, 20, record.getR22_NO_COM_RES_CON(), deptRecord != null ? deptRecord.getR22_NO_COM_RES_CON() : null, createHelper);
 					writeTotalCellIfAllocated(row, 21, record.getR22_NO_RES_30_COM(), deptRecord != null ? deptRecord.getR22_NO_RES_30_COM() : null, createHelper);
-					updateCellPreserveStyle(row, 22, record.getR22_AVG_TME_RES_COM(), null, createHelper);
+					writeTotalCellIfAllocated(row, 22, record.getR22_AVG_TME_RES_COM(), deptRecord != null ? deptRecord.getR22_AVG_TME_RES_COM() : null, createHelper);
 					writeTotalCellIfAllocated(row, 23, record.getR22_NO_COM_STF_MIS(), deptRecord != null ? deptRecord.getR22_NO_COM_STF_MIS() : null, createHelper);
 					writeTotalCellIfAllocated(row, 24, record.getR22_NO_COM_ATM_WEB(), deptRecord != null ? deptRecord.getR22_NO_COM_ATM_WEB() : null, createHelper);
 					writeTotalCellIfAllocated(row, 25, record.getR22_NO_COM_FIN_LOS(), deptRecord != null ? deptRecord.getR22_NO_COM_FIN_LOS() : null, createHelper);
@@ -2335,7 +2341,7 @@ public class RT_MC_TABLE_ALL_Service {
 	    List<RT_MC_TABLE4_2_ENTITY> dataList2 = new ArrayList<>();
 	    List<RT_MC_TABLE4_2_ENTITY> deptData2 = null;
 
-	    if ("YES".equalsIgnoreCase(isConsolidated)) {
+	    if ("YES".equalsIgnoreCase(isConsolidated) && !"DEPT".equalsIgnoreCase(branch)) {
 	        
 	        List<RT_MC_TABLE4_1_ENTITY> numData1 = RT_MC_TABLE4_1_REPO.findByReportDateAndBranchCode(reportDate, branch);
 	        List<RT_MC_TABLE4_1_ENTITY> deptData1 = RT_MC_TABLE4_1_REPO.findBybranchcode("DEPT");
@@ -3518,15 +3524,15 @@ public class RT_MC_TABLE_ALL_Service {
 					if (row == null) {
 						row = sheet.createRow(21);
 					}
-					updateCellPreserveStyle(row, 5, record2.getR22_AVG_TME_LWRSK(), null, createHelper);
-					updateCellPreserveStyle(row, 6, record2.getR22_AVG_NO_LOAN(), null, createHelper);
-					updateCellPreserveStyle(row, 7, record2.getR22_AVG_NO_LWRSK_SME(), null, createHelper);
-					updateCellPreserveStyle(row, 8, record2.getR22_AVG_NO_DYS_SME(), null, createHelper);
+					writeTotalCellIfAllocated(row, 5, record2.getR22_AVG_TME_LWRSK(), deptRecord2 != null ? deptRecord2.getR22_AVG_TME_LWRSK() : null, createHelper);
+					writeTotalCellIfAllocated(row, 6, record2.getR22_AVG_NO_LOAN(), deptRecord2 != null ? deptRecord2.getR22_AVG_NO_LOAN() : null, createHelper);
+					writeTotalCellIfAllocated(row, 7, record2.getR22_AVG_NO_LWRSK_SME(), deptRecord2 != null ? deptRecord2.getR22_AVG_NO_LWRSK_SME() : null, createHelper);
+					writeTotalCellIfAllocated(row, 8, record2.getR22_AVG_NO_DYS_SME(), deptRecord2 != null ? deptRecord2.getR22_AVG_NO_DYS_SME() : null, createHelper);
 					writeTotalCellIfAllocated(row, 9, record2.getR22_NO_REQ_CLO(), deptRecord2 != null ? deptRecord2.getR22_NO_REQ_CLO() : null, createHelper);
 					writeTotalCellIfAllocated(row, 10, record2.getR22_NO_PRD_VAR_SPC_TP(), deptRecord2 != null ? deptRecord2.getR22_NO_PRD_VAR_SPC_TP() : null, createHelper);
 					writeTotalCellIfAllocated(row, 11, record2.getR22_NO_REQ_RES_SPT(), deptRecord2 != null ? deptRecord2.getR22_NO_REQ_RES_SPT() : null, createHelper);
 					writeTotalCellIfAllocated(row, 12, record2.getR22_NO_REQ_PAYDEF(), deptRecord2 != null ? deptRecord2.getR22_NO_REQ_PAYDEF() : null, createHelper);
-					updateCellPreserveStyle(row, 13, record2.getR22_AVG_TME_REPAY(), null, createHelper);
+					writeTotalCellIfAllocated(row, 13, record2.getR22_AVG_TME_REPAY(), deptRecord2 != null ? deptRecord2.getR22_AVG_TME_REPAY() : null, createHelper);
 					writeTotalCellIfAllocated(row, 14, record2.getR22_NO_INST_BAL(), deptRecord2 != null ? deptRecord2.getR22_NO_INST_BAL() : null, createHelper);
 					writeTotalCellIfAllocated(row, 15, record2.getR22_NET_FEE_AED(), deptRecord2 != null ? deptRecord2.getR22_NET_FEE_AED() : null, createHelper);
 					writeTotalCellIfAllocated(row, 16, record2.getR22_NET_PROF_AED(), deptRecord2 != null ? deptRecord2.getR22_NET_PROF_AED() : null, createHelper);
@@ -3538,7 +3544,7 @@ public class RT_MC_TABLE_ALL_Service {
 					writeTotalCellIfAllocated(row, 22, record2.getR22_TOT_REQ_OTBNK(), deptRecord2 != null ? deptRecord2.getR22_TOT_REQ_OTBNK() : null, createHelper);
 					writeTotalCellIfAllocated(row, 23, record2.getR22_TOT_LOAN_OTBNK(), deptRecord2 != null ? deptRecord2.getR22_TOT_LOAN_OTBNK() : null, createHelper);
 					writeTotalCellIfAllocated(row, 24, record2.getR22_NO_CRACC_MIN(), deptRecord2 != null ? deptRecord2.getR22_NO_CRACC_MIN() : null, createHelper);
-					updateCellPreserveStyle(row, 25, record2.getR22_AVG_TME_CLSACC(), null, createHelper);
+					writeTotalCellIfAllocated(row, 25, record2.getR22_AVG_TME_CLSACC(), deptRecord2 != null ? deptRecord2.getR22_AVG_TME_CLSACC() : null, createHelper);
 					writeTotalCellIfAllocated(row, 26, record2.getR22_N0_CON_MORE1_LOAN(), deptRecord2 != null ? deptRecord2.getR22_N0_CON_MORE1_LOAN() : null, createHelper);
 					writeTotalCellIfAllocated(row, 27, record2.getR22_NO_INST_WITH90(), deptRecord2 != null ? deptRecord2.getR22_NO_INST_WITH90() : null, createHelper);
 					writeTotalCellIfAllocated(row, 28, record2.getR22_TOT_GROSS_ASET(), deptRecord2 != null ? deptRecord2.getR22_TOT_GROSS_ASET() : null, createHelper);
@@ -3578,7 +3584,7 @@ public class RT_MC_TABLE_ALL_Service {
 					writeTotalCellIfAllocated(row, 34, record2.getR22_NO_CON_FIXED_INT(), deptRecord2 != null ? deptRecord2.getR22_NO_CON_FIXED_INT() : null, createHelper);
 					writeTotalCellIfAllocated(row, 35, record2.getR22_NO_LOAN_MAY_2011(), deptRecord2 != null ? deptRecord2.getR22_NO_LOAN_MAY_2011() : null, createHelper);
 					writeTotalCellIfAllocated(row, 36, record2.getR22_VAL_LEGA_MAY_AED(), deptRecord2 != null ? deptRecord2.getR22_VAL_LEGA_MAY_AED() : null, createHelper);
-					updateCellPreserveStyle(row, 37, record2.getR22_AVG_DAY_NLL(), null, createHelper);
+					writeTotalCellIfAllocated(row, 37, record2.getR22_AVG_DAY_NLL(), deptRecord2 != null ? deptRecord2.getR22_AVG_DAY_NLL() : null, createHelper);
 					writeTotalCellIfAllocated(row, 38, record2.getR22_PER_DOR_ACCS(), deptRecord2 != null ? deptRecord2.getR22_PER_DOR_ACCS() : null, createHelper);
 					writeTotalCellIfAllocated(row, 39, record2.getR22_INT_RET_PROF(), deptRecord2 != null ? deptRecord2.getR22_INT_RET_PROF() : null, createHelper);
 					writeTotalCellIfAllocated(row, 40, record2.getR22_FEE_COMM_PROF(), deptRecord2 != null ? deptRecord2.getR22_FEE_COMM_PROF() : null, createHelper);
@@ -3603,8 +3609,8 @@ public class RT_MC_TABLE_ALL_Service {
 					writeTotalCellIfAllocated(row, 59, record2.getR22_TOT_PRE_POS_EXP(), deptRecord2 != null ? deptRecord2.getR22_TOT_PRE_POS_EXP() : null, createHelper);
 					writeTotalCellIfAllocated(row, 60, record2.getR22_TOT_PRE_CARD_SPD(), deptRecord2 != null ? deptRecord2.getR22_TOT_PRE_CARD_SPD() : null, createHelper);
 					writeTotalCellIfAllocated(row, 61, record2.getR22_TOT_ACCS_SPD(), deptRecord2 != null ? deptRecord2.getR22_TOT_ACCS_SPD() : null, createHelper);
-					updateCellPreserveStyle(row, 62, record2.getR22_NO_LANG_VOICE(), null, createHelper);
-					updateCellPreserveStyle(row, 63, record2.getR22_AVG_NOD_LOWRSK(), null, createHelper);
+					writeTotalCellIfAllocated(row, 62, record2.getR22_NO_LANG_VOICE(), deptRecord2 != null ? deptRecord2.getR22_NO_LANG_VOICE() : null, createHelper);
+					writeTotalCellIfAllocated(row, 63, record2.getR22_AVG_NOD_LOWRSK(), deptRecord2 != null ? deptRecord2.getR22_AVG_NOD_LOWRSK() : null, createHelper);
 					writeTotalCellIfAllocated(row, 64, record2.getR22_NO_CUST_REISS_LIA(), deptRecord2 != null ? deptRecord2.getR22_NO_CUST_REISS_LIA() : null, createHelper);
 					writeTotalCellIfAllocated(row, 65, record2.getR22_NO_INS_CRRATE_CON(), deptRecord2 != null ? deptRecord2.getR22_NO_INS_CRRATE_CON() : null, createHelper);
 
@@ -3645,7 +3651,7 @@ public class RT_MC_TABLE_ALL_Service {
 	    List<RT_MC_TABLE5_ENTITY> dataList = new ArrayList<>();
 	    List<RT_MC_TABLE5_ENTITY> deptData = null;
 
-	    if ("YES".equalsIgnoreCase(isConsolidated)) {
+	    if ("YES".equalsIgnoreCase(isConsolidated) && !"DEPT".equalsIgnoreCase(branch)) {
 	        
 	        List<RT_MC_TABLE5_ENTITY> numData = RT_MC_TABLE5_REPO.findByReportDateAndBranchCode(reportDate, branch);
 	        deptData = RT_MC_TABLE5_REPO.findBybranchcode("DEPT");
@@ -3839,7 +3845,7 @@ public class RT_MC_TABLE_ALL_Service {
 	    List<RT_MC_TABLE6_ENTITY> dataList = new ArrayList<>();
 	    List<RT_MC_TABLE6_ENTITY> deptData = null;
 
-	    if ("YES".equalsIgnoreCase(isConsolidated)) {
+	    if ("YES".equalsIgnoreCase(isConsolidated) && !"DEPT".equalsIgnoreCase(branch)) {
 	        
 	        List<RT_MC_TABLE6_ENTITY> numData = RT_MC_TABLE6_REPO.findByReportDateAndBranchCode(reportDate, branch);
 	        deptData = RT_MC_TABLE6_REPO.findBybranchcode("DEPT");
@@ -3985,12 +3991,12 @@ public class RT_MC_TABLE_ALL_Service {
 						row = sheet.createRow(11);
 					}
 					writeTotalCellIfAllocated(row, 5, record.getR12_NO_PRO_SNR(), deptRecord != null ? deptRecord.getR12_NO_PRO_SNR() : null, createHelper);
-					updateCellPreserveStyle(row, 6, record.getR12_NO_TRA_SNR_SPT(), null, createHelper);
+					writeTotalCellIfAllocated(row, 6, record.getR12_NO_TRA_SNR_SPT(), deptRecord != null ? deptRecord.getR12_NO_TRA_SNR_SPT() : null, createHelper);
 					writeTotalCellIfAllocated(row, 7, record.getR12_NO_CONS_VC(), deptRecord != null ? deptRecord.getR12_NO_CONS_VC() : null, createHelper);
-					updateCellPreserveStyle(row, 8, record.getR12_NO_CON_FRA(), null, createHelper);
-					updateCellPreserveStyle(row, 9, record.getR12_NO_CON_MRK_FRD(), null, createHelper);
+					writeTotalCellIfAllocated(row, 8, record.getR12_NO_CON_FRA(), deptRecord != null ? deptRecord.getR12_NO_CON_FRA() : null, createHelper);
+					writeTotalCellIfAllocated(row, 9, record.getR12_NO_CON_MRK_FRD(), deptRecord != null ? deptRecord.getR12_NO_CON_MRK_FRD() : null, createHelper);
 					writeTotalCellIfAllocated(row, 10, record.getR12_TOT_CON_PRO_CBUAE(), deptRecord != null ? deptRecord.getR12_TOT_CON_PRO_CBUAE() : null, createHelper);
-					updateCellPreserveStyle(row, 11, record.getR12_TOT_TRA_CBUAE(), null, createHelper);
+					writeTotalCellIfAllocated(row, 11, record.getR12_TOT_TRA_CBUAE(), deptRecord != null ? deptRecord.getR12_TOT_TRA_CBUAE() : null, createHelper);
 
 				}
 				evaluateMcFormulas(workbook, jobId);
@@ -4028,7 +4034,7 @@ public class RT_MC_TABLE_ALL_Service {
 	    List<RT_MC_TABLE7_2_ENTITY> dataList2 = new ArrayList<>();
 	    List<RT_MC_TABLE7_2_ENTITY> deptData2 = null;
 
-	    if ("YES".equalsIgnoreCase(isConsolidated)) {
+	    if ("YES".equalsIgnoreCase(isConsolidated) && !"DEPT".equalsIgnoreCase(branch)) {
 	        
 	        List<RT_MC_TABLE7_1_ENTITY> numData1 = RT_MC_TABLE7_1_REPO.findByReportDateAndBranchCode(reportDate, branch);
 	        List<RT_MC_TABLE7_1_ENTITY> deptData1 = RT_MC_TABLE7_1_REPO.findBybranchcode("DEPT");
@@ -4719,52 +4725,52 @@ public class RT_MC_TABLE_ALL_Service {
 						row = sheet.createRow(22);
 					}
 
-					updateCellPreserveStyle(row, 5, record2.getR23_RET_ASET_LTS(), null, createHelper);
-					updateCellPreserveStyle(row, 6, record2.getR23_RET_ASET_LTSME(), null, createHelper);
-					updateCellPreserveStyle(row, 7, record2.getR23_RET_ASET_SME_GUR(), null, createHelper);
+					writeTotalCellIfAllocated(row, 5, record2.getR23_RET_ASET_LTS(), deptRecord2 != null ? deptRecord2.getR23_RET_ASET_LTS() : null, createHelper);
+					writeTotalCellIfAllocated(row, 6, record2.getR23_RET_ASET_LTSME(), deptRecord2 != null ? deptRecord2.getR23_RET_ASET_LTSME() : null, createHelper);
+					writeTotalCellIfAllocated(row, 7, record2.getR23_RET_ASET_SME_GUR(), deptRecord2 != null ? deptRecord2.getR23_RET_ASET_SME_GUR() : null, createHelper);
 					writeTotalCellIfAllocated(row, 8, record2.getR23_RET_LOAN_DIS(), deptRecord2 != null ? deptRecord2.getR23_RET_LOAN_DIS() : null, createHelper);
 					writeTotalCellIfAllocated(row, 9, record2.getR23_RET_ASET_LOAN_SME(), deptRecord2 != null ? deptRecord2.getR23_RET_ASET_LOAN_SME() : null, createHelper);
 					writeTotalCellIfAllocated(row, 10, record2.getR23_PER_LOAN_WEB(), deptRecord2 != null ? deptRecord2.getR23_PER_LOAN_WEB() : null, createHelper);
 					writeTotalCellIfAllocated(row, 11, record2.getR23_LOAN_SME_WEB_MOB(), deptRecord2 != null ? deptRecord2.getR23_LOAN_SME_WEB_MOB() : null, createHelper);
 					writeTotalCellIfAllocated(row, 12, record2.getR23_NO_COMPDIGI_MOB(), deptRecord2 != null ? deptRecord2.getR23_NO_COMPDIGI_MOB() : null, createHelper);
 					writeTotalCellIfAllocated(row, 13, record2.getR23_NO_COMP_TRADCALL(), deptRecord2 != null ? deptRecord2.getR23_NO_COMP_TRADCALL() : null, createHelper);
-					updateCellPreserveStyle(row, 14, record2.getR23_PER_COMPDIGI_WEB(), null, createHelper);
-					updateCellPreserveStyle(row, 15, record2.getR23_PER_COM_TRADCALL(), null, createHelper);
+					writeTotalCellIfAllocated(row, 14, record2.getR23_PER_COMPDIGI_WEB(), deptRecord2 != null ? deptRecord2.getR23_PER_COMPDIGI_WEB() : null, createHelper);
+					writeTotalCellIfAllocated(row, 15, record2.getR23_PER_COM_TRADCALL(), deptRecord2 != null ? deptRecord2.getR23_PER_COM_TRADCALL() : null, createHelper);
 					writeTotalCellIfAllocated(row, 16, record2.getR23_TOT_REV_PREV(), deptRecord2 != null ? deptRecord2.getR23_TOT_REV_PREV() : null, createHelper);
 					writeTotalCellIfAllocated(row, 17, record2.getR23_PROF_LOSS_PREV(), deptRecord2 != null ? deptRecord2.getR23_PROF_LOSS_PREV() : null, createHelper);
-					updateCellPreserveStyle(row, 18, record2.getR23_PROF_MARG_PORTFOLIO(), null, createHelper);
-					updateCellPreserveStyle(row, 19, record2.getR23_TOT_RET_ASET_PREV(), null, createHelper);
+					writeTotalCellIfAllocated(row, 18, record2.getR23_PROF_MARG_PORTFOLIO(), deptRecord2 != null ? deptRecord2.getR23_PROF_MARG_PORTFOLIO() : null, createHelper);
+					writeTotalCellIfAllocated(row, 19, record2.getR23_TOT_RET_ASET_PREV(), deptRecord2 != null ? deptRecord2.getR23_TOT_RET_ASET_PREV() : null, createHelper);
 					writeTotalCellIfAllocated(row, 20, record2.getR23_NP_LOAN_PREV(), deptRecord2 != null ? deptRecord2.getR23_NP_LOAN_PREV() : null, createHelper);
 					writeTotalCellIfAllocated(row, 21, record2.getR23_NON_CON_ONLAST_PREV(), deptRecord2 != null ? deptRecord2.getR23_NON_CON_ONLAST_PREV() : null, createHelper);
-					updateCellPreserveStyle(row, 22, record2.getR23_TOT_BRAN_PREV(), null, createHelper);
-					updateCellPreserveStyle(row, 23, record2.getR23_TOT_REV_RET_CUR(), null, createHelper);
-					updateCellPreserveStyle(row, 24, record2.getR23_PROF_LOS_PORT_CUR(), null, createHelper);
-					updateCellPreserveStyle(row, 25, record2.getR23_PROF_MARG_PERC_CUR(), null, createHelper);
-					updateCellPreserveStyle(row, 26, record2.getR23_TOT_RET_ASET_CUR(), null, createHelper);
-					updateCellPreserveStyle(row, 27, record2.getR23_NON_PER_RET_PORT_CUR(), null, createHelper);
-					updateCellPreserveStyle(row, 28, record2.getR23_NO_CON_LAST_CUR(), null, createHelper);
-					updateCellPreserveStyle(row, 29, record2.getR23_TOT_BRANCH_CUR(), null, createHelper);
-					updateCellPreserveStyle(row, 30, record2.getR23_TOT_REV_T1(), null, createHelper);
-					updateCellPreserveStyle(row, 31, record2.getR23_PROF_LOS_T1(), null, createHelper);
-					updateCellPreserveStyle(row, 32, record2.getR23_PROF_MARG_T1(), null, createHelper);
-					updateCellPreserveStyle(row, 33, record2.getR23_TOT_RET_ASET_T1(), null, createHelper);
-					updateCellPreserveStyle(row, 34, record2.getR23_NON_PERF_PORT_T1(), null, createHelper);
-					updateCellPreserveStyle(row, 35, record2.getR23_NO_CON_LAST_T1(), null, createHelper);
-					updateCellPreserveStyle(row, 36, record2.getR23_TOT_BRANCH_T1(), null, createHelper);
-					updateCellPreserveStyle(row, 37, record2.getR23_TOT_REV_T2(), null, createHelper);
-					updateCellPreserveStyle(row, 38, record2.getR23_PROF_LOS_T2(), null, createHelper);
-					updateCellPreserveStyle(row, 39, record2.getR23_PROF_MARG_T2(), null, createHelper);
-					updateCellPreserveStyle(row, 40, record2.getR23_TOT_RET_ASET_T2(), null, createHelper);
-					updateCellPreserveStyle(row, 41, record2.getR23_NON_PERF_PORT_T2(), null, createHelper);
-					updateCellPreserveStyle(row, 42, record2.getR23_NO_CON_LAST_T2(), null, createHelper);
-					updateCellPreserveStyle(row, 43, record2.getR23_TOT_BRANCH_T2(), null, createHelper);
-					updateCellPreserveStyle(row, 44, record2.getR23_TOT_REV_T3(), null, createHelper);
-					updateCellPreserveStyle(row, 45, record2.getR23_PROF_LOS_T3(), null, createHelper);
-					updateCellPreserveStyle(row, 46, record2.getR23_PROF_MARG_T3(), null, createHelper);
-					updateCellPreserveStyle(row, 47, record2.getR23_TOT_RET_ASET_T3(), null, createHelper);
-					updateCellPreserveStyle(row, 48, record2.getR23_NON_PERF_PORT_T3(), null, createHelper);
-					updateCellPreserveStyle(row, 49, record2.getR23_NO_CON_LAST_T3(), null, createHelper);
-					updateCellPreserveStyle(row, 50, record2.getR23_TOT_BRANCH_T3(), null, createHelper);
+					writeTotalCellIfAllocated(row, 22, record2.getR23_TOT_BRAN_PREV(), deptRecord2 != null ? deptRecord2.getR23_TOT_BRAN_PREV() : null, createHelper);
+					writeTotalCellIfAllocated(row, 23, record2.getR23_TOT_REV_RET_CUR(), deptRecord2 != null ? deptRecord2.getR23_TOT_REV_RET_CUR() : null, createHelper);
+					writeTotalCellIfAllocated(row, 24, record2.getR23_PROF_LOS_PORT_CUR(), deptRecord2 != null ? deptRecord2.getR23_PROF_LOS_PORT_CUR() : null, createHelper);
+					writeTotalCellIfAllocated(row, 25, record2.getR23_PROF_MARG_PERC_CUR(), deptRecord2 != null ? deptRecord2.getR23_PROF_MARG_PERC_CUR() : null, createHelper);
+					writeTotalCellIfAllocated(row, 26, record2.getR23_TOT_RET_ASET_CUR(), deptRecord2 != null ? deptRecord2.getR23_TOT_RET_ASET_CUR() : null, createHelper);
+					writeTotalCellIfAllocated(row, 27, record2.getR23_NON_PER_RET_PORT_CUR(), deptRecord2 != null ? deptRecord2.getR23_NON_PER_RET_PORT_CUR() : null, createHelper);
+					writeTotalCellIfAllocated(row, 28, record2.getR23_NO_CON_LAST_CUR(), deptRecord2 != null ? deptRecord2.getR23_NO_CON_LAST_CUR() : null, createHelper);
+					writeTotalCellIfAllocated(row, 29, record2.getR23_TOT_BRANCH_CUR(), deptRecord2 != null ? deptRecord2.getR23_TOT_BRANCH_CUR() : null, createHelper);
+					writeTotalCellIfAllocated(row, 30, record2.getR23_TOT_REV_T1(), deptRecord2 != null ? deptRecord2.getR23_TOT_REV_T1() : null, createHelper);
+					writeTotalCellIfAllocated(row, 31, record2.getR23_PROF_LOS_T1(), deptRecord2 != null ? deptRecord2.getR23_PROF_LOS_T1() : null, createHelper);
+					writeTotalCellIfAllocated(row, 32, record2.getR23_PROF_MARG_T1(), deptRecord2 != null ? deptRecord2.getR23_PROF_MARG_T1() : null, createHelper);
+					writeTotalCellIfAllocated(row, 33, record2.getR23_TOT_RET_ASET_T1(), deptRecord2 != null ? deptRecord2.getR23_TOT_RET_ASET_T1() : null, createHelper);
+					writeTotalCellIfAllocated(row, 34, record2.getR23_NON_PERF_PORT_T1(), deptRecord2 != null ? deptRecord2.getR23_NON_PERF_PORT_T1() : null, createHelper);
+					writeTotalCellIfAllocated(row, 35, record2.getR23_NO_CON_LAST_T1(), deptRecord2 != null ? deptRecord2.getR23_NO_CON_LAST_T1() : null, createHelper);
+					writeTotalCellIfAllocated(row, 36, record2.getR23_TOT_BRANCH_T1(), deptRecord2 != null ? deptRecord2.getR23_TOT_BRANCH_T1() : null, createHelper);
+					writeTotalCellIfAllocated(row, 37, record2.getR23_TOT_REV_T2(), deptRecord2 != null ? deptRecord2.getR23_TOT_REV_T2() : null, createHelper);
+					writeTotalCellIfAllocated(row, 38, record2.getR23_PROF_LOS_T2(), deptRecord2 != null ? deptRecord2.getR23_PROF_LOS_T2() : null, createHelper);
+					writeTotalCellIfAllocated(row, 39, record2.getR23_PROF_MARG_T2(), deptRecord2 != null ? deptRecord2.getR23_PROF_MARG_T2() : null, createHelper);
+					writeTotalCellIfAllocated(row, 40, record2.getR23_TOT_RET_ASET_T2(), deptRecord2 != null ? deptRecord2.getR23_TOT_RET_ASET_T2() : null, createHelper);
+					writeTotalCellIfAllocated(row, 41, record2.getR23_NON_PERF_PORT_T2(), deptRecord2 != null ? deptRecord2.getR23_NON_PERF_PORT_T2() : null, createHelper);
+					writeTotalCellIfAllocated(row, 42, record2.getR23_NO_CON_LAST_T2(), deptRecord2 != null ? deptRecord2.getR23_NO_CON_LAST_T2() : null, createHelper);
+					writeTotalCellIfAllocated(row, 43, record2.getR23_TOT_BRANCH_T2(), deptRecord2 != null ? deptRecord2.getR23_TOT_BRANCH_T2() : null, createHelper);
+					writeTotalCellIfAllocated(row, 44, record2.getR23_TOT_REV_T3(), deptRecord2 != null ? deptRecord2.getR23_TOT_REV_T3() : null, createHelper);
+					writeTotalCellIfAllocated(row, 45, record2.getR23_PROF_LOS_T3(), deptRecord2 != null ? deptRecord2.getR23_PROF_LOS_T3() : null, createHelper);
+					writeTotalCellIfAllocated(row, 46, record2.getR23_PROF_MARG_T3(), deptRecord2 != null ? deptRecord2.getR23_PROF_MARG_T3() : null, createHelper);
+					writeTotalCellIfAllocated(row, 47, record2.getR23_TOT_RET_ASET_T3(), deptRecord2 != null ? deptRecord2.getR23_TOT_RET_ASET_T3() : null, createHelper);
+					writeTotalCellIfAllocated(row, 48, record2.getR23_NON_PERF_PORT_T3(), deptRecord2 != null ? deptRecord2.getR23_NON_PERF_PORT_T3() : null, createHelper);
+					writeTotalCellIfAllocated(row, 49, record2.getR23_NO_CON_LAST_T3(), deptRecord2 != null ? deptRecord2.getR23_NO_CON_LAST_T3() : null, createHelper);
+					writeTotalCellIfAllocated(row, 50, record2.getR23_TOT_BRANCH_T3(), deptRecord2 != null ? deptRecord2.getR23_TOT_BRANCH_T3() : null, createHelper);
 					writeTotalCellIfAllocated(row, 51, record2.getR23_NPL_SPD(), deptRecord2 != null ? deptRecord2.getR23_NPL_SPD() : null, createHelper);
 					writeTotalCellIfAllocated(row, 52, record2.getR23_RECO_NPL_SPD(), deptRecord2 != null ? deptRecord2.getR23_RECO_NPL_SPD() : null, createHelper);
 					writeTotalCellIfAllocated(row, 53, record2.getR23_NO_CON_ONBO_DIGI(), deptRecord2 != null ? deptRecord2.getR23_NO_CON_ONBO_DIGI() : null, createHelper);
@@ -4778,7 +4784,7 @@ public class RT_MC_TABLE_ALL_Service {
 					writeTotalCellIfAllocated(row, 61, record2.getR23_AMT_POS_GATE(), deptRecord2 != null ? deptRecord2.getR23_AMT_POS_GATE() : null, createHelper);
 					writeTotalCellIfAllocated(row, 62, record2.getR23_NO_TRAN_SVF_BNK(), deptRecord2 != null ? deptRecord2.getR23_NO_TRAN_SVF_BNK() : null, createHelper);
 					writeTotalCellIfAllocated(row, 63, record2.getR23_AMT_RET_SVF_BNK(), deptRecord2 != null ? deptRecord2.getR23_AMT_RET_SVF_BNK() : null, createHelper);
-					updateCellPreserveStyle(row, 64, record2.getR23_TOT_WEB_MOB_VIRT(), null, createHelper);
+					writeTotalCellIfAllocated(row, 64, record2.getR23_TOT_WEB_MOB_VIRT(), deptRecord2 != null ? deptRecord2.getR23_TOT_WEB_MOB_VIRT() : null, createHelper);
 					writeTotalCellIfAllocated(row, 65, record2.getR23_VAL_UNCL_SVF(), deptRecord2 != null ? deptRecord2.getR23_VAL_UNCL_SVF() : null, createHelper);
 					writeTotalCellIfAllocated(row, 66, record2.getR23_NO_CON_LOW_RSK(), deptRecord2 != null ? deptRecord2.getR23_NO_CON_LOW_RSK() : null, createHelper);
 					writeTotalCellIfAllocated(row, 67, record2.getR23_NO_CON_HIGH_RSK(), deptRecord2 != null ? deptRecord2.getR23_NO_CON_HIGH_RSK() : null, createHelper);
@@ -4819,7 +4825,7 @@ public class RT_MC_TABLE_ALL_Service {
 	    List<RT_MC_TABLE8_ENTITY> dataList = new ArrayList<>();
 	    List<RT_MC_TABLE8_ENTITY> deptData = null;
 
-	    if ("YES".equalsIgnoreCase(isConsolidated)) {
+	    if ("YES".equalsIgnoreCase(isConsolidated) && !"DEPT".equalsIgnoreCase(branch)) {
 	        
 	        List<RT_MC_TABLE8_ENTITY> numData = RT_MC_TABLE8_REPO.findByReportDateAndBranchCode(reportDate, branch);
 	        deptData = RT_MC_TABLE8_REPO.findBybranchcode("DEPT");
@@ -5163,7 +5169,7 @@ public class RT_MC_TABLE_ALL_Service {
 		logMcDownload(jobId, "fetching database rows", reportDate, branch, isConsolidated, formmode);
 	    List<RT_MC_TABLE9_ENTITY> dataList = new ArrayList<>();
 
-	    if ("YES".equalsIgnoreCase(isConsolidated)) {
+	    if ("YES".equalsIgnoreCase(isConsolidated) && !"DEPT".equalsIgnoreCase(branch)) {
 	        
 	        List<RT_MC_TABLE9_ENTITY> numData = RT_MC_TABLE9_REPO.findByReportDateAndBranchCode(reportDate, branch);
 	        List<RT_MC_TABLE9_ENTITY> deptData = RT_MC_TABLE9_REPO.findBybranchcode("DEPT");
@@ -5491,17 +5497,67 @@ public class RT_MC_TABLE_ALL_Service {
 			return false;
 		}
 		String dVal = deptValue.toString().trim();
-		if (dVal.isEmpty() || "-".equals(dVal)) {
+		if (dVal.isEmpty() || "-".equals(dVal) || isZeroNumericToken(dVal)) {
 			return false;
 		}
-		String lower = dVal.toLowerCase();
-		return !("na".equals(lower) || "n/a".equals(lower) || lower.contains("not applicable"));
+		return !isNotApplicableLabel(dVal);
 	}
 
+	// True while the departments sheet (branch DEPT) is being written: its cells hold the labels themselves,
+	// so they must be written as they are and never calculated.
+	private static final ThreadLocal<Boolean> MC_DEPT_SHEET_DOWNLOAD = new ThreadLocal<Boolean>();
+
+	private boolean isNotApplicableLabel(Object deptValue) {
+		if (deptValue == null) {
+			return false;
+		}
+		String lower = deptValue.toString().trim().toLowerCase();
+		return "na".equals(lower) || "n/a".equals(lower) || lower.contains("not applicable");
+	}
+
+	private boolean isZeroNumericToken(String token) {
+		try {
+			return Double.parseDouble(token.replace(",", "").trim()) == 0.0;
+		} catch (NumberFormatException e) {
+			return false;
+		}
+	}
+
+	// Total row rules:
+	// - Not Applicable -> remove template formula (clear cell)
+	// - Department or Function allocated -> write direct DB value (no backend calculation)
+	// - Nothing allocated -> do not touch cell (template formula remains intact)
 	private void writeTotalCellIfAllocated(Row row, int colIndex, Object dataValue, Object deptValue, CreationHelper helper) {
+		if (Boolean.TRUE.equals(MC_DEPT_SHEET_DOWNLOAD.get())) {
+			if (isDeptAllocated(deptValue)) {
+				updateCellPreserveStyle(row, colIndex, dataValue, null, helper);
+			} else if (isNotApplicableLabel(deptValue)) {
+				updateCellPreserveStyle(row, colIndex, dataValue != null ? dataValue : deptValue, null, helper);
+			}
+			return;
+		}
+
+		if (isNotApplicableLabel(deptValue)) {
+			clearTotalCell(row, colIndex);
+			return;
+		}
+
 		if (isDeptAllocated(deptValue)) {
 			updateCellPreserveStyle(row, colIndex, dataValue, null, helper);
 		}
+		// Nothing allocated: leave the template cell untouched so its formula takes over.
+	}
+
+	private void clearTotalCell(Row row, int colIndex) {
+		Cell cell = row.getCell(colIndex);
+		if (cell == null) {
+			return;
+		}
+		// Remove the cell and create it again with the same style, so a template formula or text cannot stay behind.
+		CellStyle keepStyle = cell.getCellStyle();
+		row.removeCell(cell);
+		Cell blank = row.createCell(colIndex);
+		blank.setCellStyle(keepStyle);
 	}
 
 	private void updateCellPreserveStyle(Row row, int colIndex, Object value, String formatStr, CreationHelper helper) {

@@ -16903,6 +16903,26 @@
 			</div>
 		</div>
 	</div>
+	<div id="negativeValueAlertOverlay" style="display: none; position: fixed; inset: 0; z-index: 10050; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); align-items: center; justify-content: center;">
+		<div style="width: 100%; max-width: 400px; margin: 16px; background: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);">
+			<div class="menu-title-header" style="padding: 12px 18px; display: flex; align-items: center; justify-content: space-between;">
+				<div class="modal-title" style="color: #ffffff; margin: 0; font-weight: bold; font-size: 16px;">
+					<i class="fa fa-exclamation-triangle" style="margin-right: 8px;"></i>Validation Alert
+				</div>
+				<button type="button" id="negValAlertCloseBtn" aria-label="Close" style="background: none; border: none; color: #ffffff; font-size: 20px; line-height: 1; cursor: pointer;">&times;</button>
+			</div>
+			<div style="padding: 22px 24px 16px 24px; text-align: center;">
+				<div style="width: 46px; height: 46px; margin: 0 auto 12px auto; border-radius: 50%; background: #fff3cd; color: #dc3545; display: flex; align-items: center; justify-content: center; font-size: 22px;">
+					<i class="fa fa-ban"></i>
+				</div>
+				<p style="margin: 0; font-size: 15px; font-weight: 600; color: #333;">Negative values are not allowed.</p>
+				<p style="margin: 6px 0 0 0; font-size: 12px; color: #6c757d;">Please enter a valid non-negative value (0 or greater).</p>
+			</div>
+			<div style="padding: 12px 20px 16px 20px; background-color: #f8f9fa; border-top: 1px solid #e9ecef; display: flex; justify-content: center;">
+				<button type="button" class="role-btn" id="negValAlertOkBtn" style="min-width: 96px;">OK</button>
+			</div>
+		</div>
+	</div>
 	<div class="modal fade" id="managerActionModal" tabindex="-1" role="dialog" data-backdrop="static">
 		<div class="modal-dialog modal-dialog-centered" role="document">
 			<div class="modal-content" style="border: none; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);">
@@ -18703,8 +18723,6 @@
 					if (Array.isArray(ptReportData2) && ptReportData2.length > 0) ptReportData2 = ptReportData2[0];
 
 					const isAllowed = (configData, fieldName) => {
-						/* <!-- DEMO: Always allow Column G (NO_CON_SPC_TP) in MC View --> */
-						if (fieldName && fieldName.toUpperCase().includes('NO_CON_SPC_TP')) return true;
 						if (configData && configData.hasOwnProperty(fieldName)) {
 							const fieldConfig = configData[fieldName];
 							if (fieldConfig) {
@@ -19567,8 +19585,6 @@
 				const userDepts = (currentDepartment || '').toLowerCase().split(',').map(d => d.trim());
 
 				const isAllowed = (configData, fieldName) => {
-					/* <!-- DEMO: Always allow Column G (NO_CON_SPC_TP) in MC View --> */
-					if (fieldName && fieldName.toUpperCase().includes('NO_CON_SPC_TP')) return true;
 					if (!configData || !fieldName) return false;
 					const actualKey = Object.keys(configData).find(key => key.toLowerCase() === fieldName.toLowerCase());
 					if (actualKey && configData[actualKey]) {
@@ -19783,13 +19799,9 @@
 					const totalCellName = (totalInput.getAttribute('data-cellname') || totalInput.name || totalInput.id || '').toUpperCase();
 
 					/*
-					 * If the total cell is configured as Not Applicable, keep "Not Applicable" and skip calculation.
+					 * Total-row cells are always auto-calculated, even when the cell is configured
+					 * as Not Applicable in the allocation master (it is no longer forced to "Not Applicable").
 					 */
-					if (isCellConfiguredNA(totalInput)) {
-						totalInput.value = "Not Applicable";
-						totalInput.dataset.autoTotal = "false";
-						return;
-					}
 
 					/*
 					 * If the total cell is allocated to any department, it is treated as a normal non-calculated cell.
@@ -19890,13 +19902,6 @@
 					if (!totalCellName) return;
 
 					/*
-					 * If the total cell is configured as Not Applicable, skip auto-syncing.
-					 */
-					if (isCellConfiguredNA(totalInput)) {
-						return;
-					}
-
-					/*
 					 * If the total cell is allocated to any department, it is treated as a normal non-calculated cell.
 					 * Auto-syncing from child rows is skipped to avoid overwriting department maker/checker entries.
 					 */
@@ -19904,34 +19909,10 @@
 						return;
 					}
 
-					let finalActionType = actionType || "";
+					// The total is never saved as Y or N from here. It stays yellow until CRO and CCO both verify it.
+					let finalActionType = "";
 
-					if (isChecker) {
-						if (actionType === 'Y') {
-							let allVerified = true;
-							if (totalInput._childInputs && totalInput._childInputs.length > 0) {
-								totalInput._childInputs.forEach(ci => {
-									const titleStr = ci.title || "";
-									if (!titleStr.includes("Verified by Checker") && !titleStr.includes("Not Applicable") && !titleStr.includes("Not Available")) {
-										allVerified = false;
-									}
-								});
-							} else {
-								allVerified = false;
-							}
-
-							if (allVerified) {
-								finalActionType = 'Y';
-							} else {
-								return;
-							}
-						} else if (actionType === 'N') {
-							finalActionType = 'N';
-						} else {
-							return;
-						}
-					}
-
+					const anyChildHasValue = !!(totalInput._childInputs && totalInput._childInputs.some(ci => ((ci.value !== undefined ? ci.value : ci.innerText) || '').trim() !== ''));
 					const fd = new FormData();
 					fd.append("formMode", formMode);
 					fd.append("reportDate", contextReportDate);
@@ -19946,7 +19927,8 @@
 					fd.append("productValue", "Total");
 
 					fd.append("verifyFlg", finalActionType);
-					fd.append("modifyFlg", modifyFlagVal || "");
+					fd.append("modifyFlg", anyChildHasValue ? "C" : "");
+					fd.append("resetExecFlags", "Y");
 					fd.append("remarks", "");
 					fd.append("timeperiod", timeperiod);
 
@@ -19954,7 +19936,7 @@
 						.then(res => {
 							if (!res.ok) {
 								console.error("Total cell save failed with status:", res.status);
-							} else if (isChecker) {
+							} else {
 								const applyInstantStyle = (bgColor, borderColor, textColor, titleTxt) => {
 									totalInput.title = titleTxt;
 									totalInput.style.color = textColor;
@@ -19976,10 +19958,8 @@
 									}
 								};
 
-								if (finalActionType === 'Y') {
-									applyInstantStyle('#5cb85c', '#4cae4c', '#ffffff', "Verified by Checker");
-								} else if (finalActionType === 'N') {
-									applyInstantStyle('#d9534f', '#d43f3a', '#ffffff', "Reverted by Checker");
+								if (anyChildHasValue) {
+									applyInstantStyle('#ffc107', '#ffc107', '#212529', "Pending CRO/CCO Verification");
 								}
 							}
 						})
@@ -20026,22 +20006,17 @@
 
 								if (r === rows.length - 1 && childInputsInCol.length > 0) {
 									const totalCellName = (inp.getAttribute('data-cellname') || inp.name || inp.id || '').toUpperCase();
-									const isNA = isCellConfiguredNA(inp);
 									const isAllocated = isCellAllocatedToDepartment(inp) || isCellNameAllocatedToDepartment(totalCellName);
 
 									inp.dataset.isTotalCell = "true";
-									inp.dataset.autoTotal = (isAllocated || isNA) ? "false" : "true";
+									inp.dataset.autoTotal = isAllocated ? "false" : "true";
 									inp.dataset.deptAllocated = isAllocated ? "true" : "false";
-
-									if (isNA) {
-										inp.value = "Not Applicable";
-									}
 
 									if (childInputsInCol.length > 0 && !processedTotals.has(inp)) {
 										processedTotals.add(inp);
 										inp._childInputs = [...childInputsInCol];
 
-										if (!isAllocated && !isNA) {
+										if (!isAllocated) {
 											inp._childInputs.forEach(child => {
 												child._totalInputs = child._totalInputs || [];
 												if (!child._totalInputs.includes(inp)) {
@@ -20121,7 +20096,7 @@
 						if (isAutoTotal) {
 							input.style.fontWeight = '700';
 							if (!isCRO && !isCCO && !isChecker && !isManager) {
-								input.style.backgroundColor = '#e9ecef';
+								input.style.backgroundColor = '#ffffff';
 								input.style.border = '1px solid #ced4da';
 								input.style.borderRadius = '4px';
 								input.style.color = '#212529';
@@ -21492,7 +21467,9 @@
 
 							if (!totalCellName) return;
 
+
 							calculateColumnTotal(inp);
+							if (!(inp._childInputs && inp._childInputs.some(ci => ((ci.value !== undefined ? ci.value : ci.innerText) || '').trim() !== ''))) return;
 
 							const fd = new FormData();
 							fd.append("formMode", formMode);
@@ -21549,6 +21526,20 @@
 					const remarksVal = document.getElementById('modal-remarks-val') ? document.getElementById('modal-remarks-val').value.trim() : "";
 
 					let finalDataValue = document.getElementById('modal-input-val').value.trim();
+					if (typeof isNegativeNumericValue === 'function' && (finalDataValue.includes('-') || isNegativeNumericValue(finalDataValue))) {
+						const valEl = document.getElementById('modal-input-val');
+						if (valEl) {
+							const fallback = (valEl.dataset && valEl.dataset.prevValidValue !== undefined && !isNegativeNumericValue(valEl.dataset.prevValidValue))
+								? valEl.dataset.prevValidValue
+								: "0";
+							valEl.value = fallback;
+							valEl.dispatchEvent(new Event('input'));
+						}
+						if (typeof showNegativeValuePopup === 'function') {
+							showNegativeValuePopup(valEl);
+						}
+						return;
+					}
 					if (finalDataValue === "") {
 						finalDataValue = "0";
 					}
@@ -21866,7 +21857,7 @@
 					let currentVal = this.value;
 
 					if (currentVal !== "Not Applicable" && currentVal !== "Not Available") {
-						const numericRegex = /^-?\d*\.?\d*$/;
+						const numericRegex = /^\d*\.?\d*$/;
 						if (numericRegex.test(currentVal)) {
 							lastValidValue = currentVal;
 						} else {
@@ -21891,6 +21882,155 @@
 					}
 				});
 			}
+
+			let negPopupTargetEl = null;
+
+			function showNegativeValuePopup(targetEl) {
+				const overlay = document.getElementById('negativeValueAlertOverlay');
+				const okBtn = document.getElementById('negValAlertOkBtn');
+				negPopupTargetEl = targetEl || null;
+				if (!overlay) return;
+				overlay.style.display = 'flex';
+				if (okBtn) {
+					setTimeout(() => okBtn.focus(), 0);
+				}
+			}
+
+			function closeNegativeValuePopup() {
+				const overlay = document.getElementById('negativeValueAlertOverlay');
+				if (overlay) overlay.style.display = 'none';
+				const el = negPopupTargetEl;
+				negPopupTargetEl = null;
+				if (el) {
+					setTimeout(() => {
+						el.focus();
+						if (typeof el.select === 'function') el.select();
+						delete el.dataset.negValidating;
+					}, 0);
+				}
+			}
+
+			(function initNegativeValuePopup() {
+				const overlay = document.getElementById('negativeValueAlertOverlay');
+				const okBtn = document.getElementById('negValAlertOkBtn');
+				const closeBtn = document.getElementById('negValAlertCloseBtn');
+				if (okBtn) okBtn.addEventListener('click', closeNegativeValuePopup);
+				if (closeBtn) closeBtn.addEventListener('click', closeNegativeValuePopup);
+				if (overlay) {
+					overlay.addEventListener('click', function (e) {
+						if (e.target === overlay) closeNegativeValuePopup();
+					});
+				}
+				document.addEventListener('keydown', function (e) {
+					if (overlay && overlay.style.display === 'flex' && (e.key === 'Enter' || e.key === 'Escape')) {
+						e.preventDefault();
+						e.stopPropagation();
+						closeNegativeValuePopup();
+					}
+				}, true);
+			})();
+
+			function isNegativeNumericValue(raw) {
+				if (raw === null || raw === undefined) return false;
+				const trimmed = String(raw).trim().replace(/,/g, '');
+				if (trimmed === '' || trimmed === 'Not Applicable' || trimmed === 'Not Available') return false;
+				if (trimmed.includes('-')) return true;
+				const num = Number(trimmed);
+				return !isNaN(num) && num < 0;
+			}
+
+			function isTargetEditableCell(el) {
+				if (!el) return false;
+				if (el.id === 'modal-input-val') return !el.readOnly && !el.disabled;
+				if (el.tagName === 'INPUT') {
+					const type = (el.type || 'text').toLowerCase();
+					if (['checkbox', 'radio', 'hidden', 'button', 'submit', 'file'].includes(type)) return false;
+					if (el.readOnly || el.disabled) return false;
+					return !!el.closest('table');
+				}
+				if (el.tagName === 'TD' && el.isContentEditable) {
+					return true;
+				}
+				return false;
+			}
+
+			function getCellElementValue(el) {
+				return el.tagName === 'INPUT' ? el.value : el.innerText;
+			}
+
+			function setCellElementValue(el, val) {
+				if (el.tagName === 'INPUT') {
+					el.value = val;
+					el.dispatchEvent(new Event('input', { bubbles: true }));
+				} else {
+					el.innerText = val;
+				}
+			}
+
+			function validateNonNegativeCell(el, event) {
+				if (!isTargetEditableCell(el)) return true;
+				if (el.dataset.negValidating === 'true') return false;
+
+				const currentVal = getCellElementValue(el);
+				if (isNegativeNumericValue(currentVal)) {
+					if (event) {
+						event.preventDefault();
+						event.stopPropagation();
+					}
+					el.dataset.negValidating = 'true';
+					const fallbackVal = (el.dataset.prevValidValue !== undefined && !isNegativeNumericValue(el.dataset.prevValidValue))
+						? el.dataset.prevValidValue
+						: '0';
+					setCellElementValue(el, fallbackVal);
+					showNegativeValuePopup(el);
+					return false;
+				}
+
+				el.dataset.prevValidValue = currentVal;
+				return true;
+			}
+
+			document.addEventListener('focusin', function (e) {
+				const el = e.target;
+				if (!isTargetEditableCell(el) || el.dataset.negValidating === 'true') return;
+				const currentVal = getCellElementValue(el);
+				if (!isNegativeNumericValue(currentVal)) {
+					el.dataset.prevValidValue = currentVal;
+				} else if (el.dataset.prevValidValue === undefined) {
+					el.dataset.prevValidValue = '0';
+				}
+			});
+
+			document.addEventListener('keydown', function (e) {
+				if (!isTargetEditableCell(e.target)) return;
+				if (e.key === '-' || e.key === 'Subtract') {
+					e.preventDefault();
+					e.stopPropagation();
+					e.target.dataset.negValidating = 'true';
+					showNegativeValuePopup(e.target);
+					return;
+				}
+				if (e.key === 'Enter') {
+					validateNonNegativeCell(e.target, e);
+				}
+			}, true);
+
+			document.addEventListener('input', function (e) {
+				if (isTargetEditableCell(e.target)) {
+					const val = getCellElementValue(e.target);
+					if (isNegativeNumericValue(val)) {
+						validateNonNegativeCell(e.target, e);
+					} else if (e.target.dataset.negValidating !== 'true') {
+						e.target.dataset.prevValidValue = val;
+					}
+				}
+			}, true);
+
+			document.addEventListener('focusout', function (e) {
+				if (isTargetEditableCell(e.target)) {
+					validateNonNegativeCell(e.target, e);
+				}
+			});
 
 			if (naBtn && valueInput) {
 				naBtn.addEventListener('click', function () {
@@ -21977,7 +22117,8 @@
 
 							const flag = readFlag(cellName);
 
-							const isNA = isCellNotApplicable(input);
+							// Total-row cells are always auto-calculated, so they never take the "Not Applicable" (gray) look.
+							const isNA = isCellNotApplicable(input) && input.dataset.autoTotal !== "true";
 
 							const wrapper = input.closest('.dynamic-input-wrapper');
 							const icon = wrapper ? wrapper.querySelector('.dynamic-edit-icon') : null;
@@ -22008,12 +22149,32 @@
 							} else if (isNA) {
 								input.title = "Not Applicable - Treated as Verified";
 								applyStyle('#6c757d', '#5a6268', '#ffffff');
+							} else if (input.dataset.autoTotal === "true" && input._childInputs && input._childInputs.length > 0) {
+								const kidHasValue = input._childInputs.some(ci => ((ci.value !== undefined ? ci.value : ci.innerText) || '').trim() !== '');
+								const croF = readFlag(cellName + '#CRO');
+								const ccoF = readFlag(cellName + '#CCO');
+								if (!kidHasValue) {
+									input.title = "";
+									applyStyle('#ffffff', '#ced4da', '#495057');
+								} else if (croF === 'N' || ccoF === 'N') {
+									input.title = "Reverted by CRO/CCO";
+									applyStyle('#d9534f', '#d43f3a', '#ffffff');
+								} else if (croF === 'Y' && ccoF === 'Y') {
+									input.title = "Verified by CRO & CCO";
+									applyStyle('#5cb85c', '#4cae4c', '#ffffff');
+								} else {
+									input.title = "Pending CRO/CCO Verification";
+									applyStyle('#ffc107', '#ffc107', '#212529');
+								}
 							} else if (flag === 'Y') {
 								input.title = "Verified by Checker";
 								applyStyle('#5cb85c', '#4cae4c', '#ffffff');
 							} else if (flag === 'N') {
 								input.title = "Reverted by Checker";
 								applyStyle('#d9534f', '#d43f3a', '#ffffff');
+							} else if (flag === 'C') {
+								input.title = "Sent to Checker";
+								applyStyle('#ffc107', '#ffc107', '#212529');
 							} else if (flag === 'C') {
 								input.title = "Sent to Checker";
 								applyStyle('#ffc107', '#ffc107', '#212529');
@@ -23739,635 +23900,6 @@
 			}
 		});
 	</script>
-
-	<!-- ================================================================================= -->
-	<!-- ==================== DEMO IMPLEMENTATION START ================================== -->
-	<!-- 
-	     PURPOSE: CLIENT DEMO FEATURES (Market Conduct Module)
-	     =============================================================================
-	     1. Feature 1: Cross-Table Mapping
-	        - Table 1, Column G (R22_NO_CON_SPC_TP) = Table 2, BA (R22_NO_CON_START) + BH (R22_NO_NEW_CON_ONB_GNP)
-	        - When values in BA or BH column change, the column total changes, and Table 1's
-	          R22_NO_CON_SPC_TP updates automatically in frontend, localStorage, and DB.
-	     2. Feature 2: Negative Value Validation Check
-	        - Disallows negative values in any cell across all tables and modals.
-	        - Intercepts typing/pasting '-' and alerts the user immediately.
-	     3. Feature 3: Pop-up Alerts for '000 and Percentage
-	        - Entire column VAL_LOS_AED (R6 to R22)  -> Pop-up alert: Values in '000 AED
-	        - Entire column PER_DOR_ACCS (R6 to R22) -> Pop-up alert: Values as Percentage (%)
-	        - Appears directly on top of the edit popup (#editRecordModal).
-	        - Hides when user presses 'Enter' key or clicks 'OK' button, returning focus to the input.
-	     =============================================================================
-	     HOW TO SAFELY DISCARD / REVERT AFTER DEMO:
-	     Simply delete or comment out the entire block between "DEMO IMPLEMENTATION START"
-	     and "DEMO IMPLEMENTATION END" below. No Java backend code was touched.
-	-->
-
-	<!-- Demo CSS Styles -->
-	<style id="demoCustomStyles">
-		@keyframes demoFadeIn {
-			from { opacity: 0; transform: scale(0.95); }
-			to { opacity: 1; transform: scale(1); }
-		}
-		.demo-modal-overlay {
-			position: fixed;
-			top: 0;
-			left: 0;
-			width: 100vw;
-			height: 100vh;
-			background: rgba(0, 0, 0, 0.55);
-			z-index: 106000 !important;
-			display: none;
-			justify-content: center;
-			align-items: center;
-		}
-		.demo-modal-box {
-			background: #ffffff;
-			border-radius: 8px;
-			width: 440px;
-			max-width: 90%;
-			box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
-			border: 1px solid #ced4da;
-			overflow: hidden;
-			animation: demoFadeIn 0.2s ease-out;
-		}
-		.demo-modal-header {
-			background: #f8f9fa;
-			border-bottom: 1px solid #e9ecef;
-			padding: 14px 18px;
-			display: flex;
-			align-items: center;
-			gap: 10px;
-		}
-		.demo-modal-title {
-			font-weight: 700;
-			font-size: 15px;
-			color: #212529;
-		}
-		.demo-modal-body {
-			padding: 20px 18px;
-			font-size: 14px;
-			color: #495057;
-			line-height: 1.55;
-		}
-		.demo-modal-footer {
-			background: #f8f9fa;
-			border-top: 1px solid #e9ecef;
-			padding: 12px 18px;
-			text-align: right;
-		}
-		.demo-mapped-cell {
-			background-color: #e8f4fd !important;
-			border: 1px solid #339af0 !important;
-			cursor: pointer;
-		}
-		.demo-mapped-cell:hover {
-			background-color: #d0ebff !important;
-		}
-	</style>
-
-	<!-- Demo Pop-up Alert Modal (Values in '000 or Percentage) -->
-	<div id="demoFormatAlertModal" class="demo-modal-overlay" role="dialog" aria-modal="true">
-		<div class="demo-modal-box">
-			<div class="demo-modal-header">
-				<span id="demoFormatAlertIconWrapper" style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: #e7f1ff; color: #0d6efd;">
-					<i id="demoFormatAlertIcon" class="fa fa-info-circle"></i>
-				</span>
-				<span id="demoFormatAlertTitle" class="demo-modal-title">Format Notice</span>
-			</div>
-			<div class="demo-modal-body" id="demoFormatAlertMessage">
-				Please enter the required value.
-			</div>
-			<div class="demo-modal-footer">
-				<button type="button" id="demoFormatAlertOkBtn" class="btn btn-primary btn-sm" style="min-width: 85px; font-weight: 600; padding: 6px 20px;">
-					OK
-				</button>
-			</div>
-		</div>
-	</div>
-
-	<!-- Demo Negative Value Validation Alert Modal -->
-	<div id="demoNegativeValidationModal" class="demo-modal-overlay" role="dialog" aria-modal="true">
-		<div class="demo-modal-box">
-			<div class="demo-modal-header" style="background: #fff5f5; border-bottom: 1px solid #fed7d7;">
-				<span style="display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: #fed7d7; color: #e53e3e;">
-					<i class="fa fa-exclamation-triangle"></i>
-				</span>
-				<span class="demo-modal-title" style="color: #c53030;">Validation Warning</span>
-			</div>
-			<div class="demo-modal-body" id="demoNegativeValidationMsg">
-				Negative values are not allowed in any cell. Please enter a valid non-negative number.
-			</div>
-			<div class="demo-modal-footer">
-				<button type="button" id="demoNegativeValidationOkBtn" class="btn btn-danger btn-sm" style="min-width: 85px; font-weight: 600; padding: 6px 20px;">
-					OK
-				</button>
-			</div>
-		</div>
-	</div>
-
-	<!-- Demo JavaScript Logic -->
-	<script th:inline="javascript">
-		(function () {
-			/* =========================================================================
-			 * DEMO IMPLEMENTATION LOGIC
-			 * ========================================================================= */
-
-			const demoReportDate = /*[[${REPORT_DATE}]]*/ '';
-			const demoTimePeriod = /*[[${timeperiod}]]*/ 'QUARTERLY';
-			const demoCurrentForm = /*[[${formmode}]]*/ '';
-
-			// *** KEY GUARD: detect dept validation mode via Thymeleaf ***
-			// In dept validation mode ALL DOM writes for the mapping are disabled to prevent
-			// the interval from overwriting the dept allocation dropdown row.
-			const demoIsDeptValidationMode = (/*[[${DEPARTMENTVALIDATION}]]*/ '') === 'YES';
-
-			// Helper: parse clean number
-			function demoCleanNumber(val) {
-				if (val === null || val === undefined) return 0;
-				const str = String(val).replace(/,/g, '').replace(/%/g, '').trim();
-				const num = parseFloat(str);
-				return isNaN(num) ? 0 : num;
-			}
-
-			// Helper: format number
-			function demoFormatNumber(num) {
-				const rounded = Number(num.toFixed(2));
-				return Number.isInteger(rounded) ? String(rounded) : num.toFixed(2);
-			}
-
-			/* -------------------------------------------------------------------------
-			 * FEATURE 1: CROSS-TABLE MAPPING
-			 * Table 1 Column G (R22_NO_CON_SPC_TP) = Table 2 BA (R22_NO_CON_START) + BH (R22_NO_NEW_CON_ONB_GNP)
-			 * NOTE: All DOM writes are suppressed in dept validation mode.
-			 * ------------------------------------------------------------------------- */
-			const MAP_STORAGE_KEY = 'DEMO_MAPPING_R22_NO_CON_SPC_TP';
-			let lastBroadcastTotal = null;
-
-			// Helper: get the Table 1 target input using ID (more precise than name selector)
-			// Falls back to name selector only as last resort.
-			// NEVER touches inputs inside dept-allocation containers.
-			function getDemoT1TargetInput() {
-				// Prefer ID — the real Table 1 cell has id="R22_NO_CON_SPC_TP"
-				const byId = document.getElementById('R22_NO_CON_SPC_TP');
-				if (byId) return byId;
-				// Fallback: name selector but EXCLUDE any input whose current value looks like a dept name
-				const byName = document.querySelector('input[name="R22_NO_CON_SPC_TP"]');
-				return byName || null;
-			}
-
-			// Computes live total for Column BA (NO_CON_START) in Table 2
-			function computeColumnBATotal() {
-				const r22 = document.getElementById('R22_NO_CON_START') || document.querySelector('input[name="R22_NO_CON_START"]');
-				const r22Val = r22 ? demoCleanNumber(r22.value) : 0;
-
-				let rowSum = 0;
-				let foundChildRows = false;
-				document.querySelectorAll('input[name*="_NO_CON_START"]').forEach(el => {
-					const name = (el.name || el.id || '').toUpperCase();
-					if (name !== 'R22_NO_CON_START') {
-						foundChildRows = true;
-						rowSum += demoCleanNumber(el.value);
-					}
-				});
-
-				// If R22 has calculated total use it; otherwise use the sum of data rows
-				if (r22Val > 0) return r22Val;
-				if (foundChildRows && rowSum > 0) return rowSum;
-				return r22Val;
-			}
-
-			// Computes live total for Column BH (NO_NEW_CON_ONB_GNP) in Table 2
-			function computeColumnBHTotal() {
-				const r22 = document.getElementById('R22_NO_NEW_CON_ONB_GNP') || document.querySelector('input[name="R22_NO_NEW_CON_ONB_GNP"]');
-				const r22Val = r22 ? demoCleanNumber(r22.value) : 0;
-
-				let rowSum = 0;
-				let foundChildRows = false;
-				document.querySelectorAll('input[name*="_NO_NEW_CON_ONB_GNP"]').forEach(el => {
-					const name = (el.name || el.id || '').toUpperCase();
-					if (name !== 'R22_NO_NEW_CON_ONB_GNP') {
-						foundChildRows = true;
-						rowSum += demoCleanNumber(el.value);
-					}
-				});
-
-				if (r22Val > 0) return r22Val;
-				if (foundChildRows && rowSum > 0) return rowSum;
-				return r22Val;
-			}
-
-			// Recalculates mapping and synchronizes across Table 1, Storage, and Database
-			function syncTable2Mapping() {
-				const totalBA = computeColumnBATotal();
-				const totalBH = computeColumnBHTotal();
-				const total = totalBA + totalBH;
-
-				if (total !== 0 || lastBroadcastTotal === null) {
-					lastBroadcastTotal = total;
-					localStorage.setItem(MAP_STORAGE_KEY, total);
-					localStorage.setItem('DEMO_MAP_BA', totalBA);
-					localStorage.setItem('DEMO_MAP_BH', totalBH);
-					sessionStorage.setItem(MAP_STORAGE_KEY, total);
-
-					// *** GUARD: skip ALL DOM writes in dept validation mode ***
-					if (!demoIsDeptValidationMode) {
-						const targetT1 = getDemoT1TargetInput();
-						if (targetT1) {
-							targetT1.value = demoFormatNumber(total);
-							targetT1.classList.add('demo-mapped-cell');
-							targetT1.title = "Mapped from Table 2: BA (" + totalBA + ") + BH (" + totalBH + ") = " + total;
-						}
-					}
-
-					// Sync to backend DB so Table 1 database record is updated for this date
-					// Only fire when NOT in dept validation mode (avoid spurious DB writes)
-					if (demoReportDate && !demoIsDeptValidationMode) {
-						const fd = new FormData();
-						fd.append("formMode", "bankinformation");
-						fd.append("reportDate", demoReportDate);
-						fd.append("source", "Cross Table Mapping");
-						fd.append("columnHeader", "Number of Consumers at Specific Time Period");
-						fd.append("rowCol2Value", "Total");
-						fd.append("cellName", "R22_NO_CON_SPC_TP");
-						fd.append("cellId", "R22_NO_CON_SPC_TP");
-						fd.append("dataValue", String(total));
-						fd.append("justification", "Auto-mapped from Table 2: BA (" + totalBA + ") + BH (" + totalBH + ")");
-						fd.append("checkerJustification", "");
-						fd.append("productValue", "Total");
-						fd.append("timeperiod", demoTimePeriod);
-						fetch('./savedatarecord', { method: 'POST', body: fd }).catch(() => {});
-					}
-				}
-			}
-
-			// Ensures Table 1 Column G always displays the mapped value
-			// *** GUARD: entirely skipped in dept validation mode ***
-			function applyTable1Mapping() {
-				if (demoIsDeptValidationMode) return; // <-- hard stop in dept view
-
-				const targetT1 = getDemoT1TargetInput();
-				if (!targetT1) return;
-
-				// Safety: if the current value is a department name (non-numeric text), do NOT overwrite it.
-				// This handles the case where the dept has been manually reassigned.
-				const currentVal = (targetT1.value || '').trim();
-				if (currentVal !== '' && isNaN(parseFloat(currentVal))) {
-					// value is non-numeric (dept name like "HR"), leave it alone
-					return;
-				}
-
-				targetT1.classList.add('demo-mapped-cell');
-
-				const storedVal = localStorage.getItem(MAP_STORAGE_KEY) || sessionStorage.getItem(MAP_STORAGE_KEY);
-				if (storedVal !== null && storedVal !== undefined && storedVal !== '') {
-					const num = parseFloat(storedVal);
-					if (!isNaN(num)) {
-						const formatted = demoFormatNumber(num);
-						if (targetT1.value !== formatted) {
-							targetT1.value = formatted;
-						}
-						targetT1.title = "Mapped from Table 2: BA + BH = " + formatted;
-					}
-				} else {
-					// If not yet cached, fetch Table 2 values from DB
-					if (demoReportDate) {
-						Promise.all([
-							fetch(`./fetchdatarecord?formMode=bankconsumers&reportDate=${encodeURIComponent(demoReportDate)}&cellName=R22_NO_CON_START&timeperiod=${encodeURIComponent(demoTimePeriod)}`).then(r => r.ok ? r.json() : null).catch(() => null),
-							fetch(`./fetchdatarecord?formMode=bankconsumers&reportDate=${encodeURIComponent(demoReportDate)}&cellName=R22_NO_NEW_CON_ONB_GNP&timeperiod=${encodeURIComponent(demoTimePeriod)}`).then(r => r.ok ? r.json() : null).catch(() => null)
-						]).then(([recBA, recBH]) => {
-							const valBA = demoCleanNumber(recBA ? recBA.dataValue : 0);
-							const valBH = demoCleanNumber(recBH ? recBH.dataValue : 0);
-							const total = valBA + valBH;
-							localStorage.setItem(MAP_STORAGE_KEY, total);
-							sessionStorage.setItem(MAP_STORAGE_KEY, total);
-							if (targetT1 && !demoIsDeptValidationMode) {
-								targetT1.value = demoFormatNumber(total);
-								targetT1.title = "Mapped from Table 2: BA (" + valBA + ") + BH (" + valBH + ") = " + total;
-							}
-						}).catch(() => {});
-					}
-				}
-			}
-
-			// Main initialization
-			function initDemoFeatures() {
-				// *** GUARD: in dept validation mode, skip ALL interval and DOM mapping setup ***
-				if (demoIsDeptValidationMode) return;
-
-				// Table 2 mapping listeners
-				const hasTable2Inputs = document.querySelector('input[name*="_NO_CON_START"], input[name*="_NO_NEW_CON_ONB_GNP"]');
-				if (hasTable2Inputs) {
-					syncTable2Mapping();
-					document.querySelectorAll('input[name*="_NO_CON_START"], input[name*="_NO_NEW_CON_ONB_GNP"]').forEach(input => {
-						input.addEventListener('input', () => setTimeout(syncTable2Mapping, 100));
-						input.addEventListener('change', () => setTimeout(syncTable2Mapping, 100));
-					});
-					// Continuous background sync in Table 2 for calculation engine updates
-					setInterval(syncTable2Mapping, 300);
-				}
-
-				// Table 1 mapping enforcement
-				const hasTable1Target = getDemoT1TargetInput();
-				if (hasTable1Target) {
-					applyTable1Mapping();
-					// Continually verify mapped value remains firmly displayed in Table 1
-					setInterval(applyTable1Mapping, 300);
-				}
-			}
-
-			// Run immediately and on ready
-			if (document.readyState === 'loading') {
-				document.addEventListener('DOMContentLoaded', initDemoFeatures);
-			} else {
-				initDemoFeatures();
-			}
-			window.addEventListener('load', initDemoFeatures);
-
-			// When #editRecordModal closes (after maker saves any cell), immediately recalculate mapping
-			if (window.jQuery && !demoIsDeptValidationMode) {
-				$('#editRecordModal').on('hidden.bs.modal', function () {
-					setTimeout(syncTable2Mapping, 100);
-					setTimeout(syncTable2Mapping, 600);
-					setTimeout(syncTable2Mapping, 1300);
-				});
-
-				// When #editRecordModal opens for Table 1 mapped cell R22_NO_CON_SPC_TP, show mapped total
-				$('#editRecordModal').on('shown.bs.modal', function () {
-					const modalInput = document.getElementById('modal-input-val');
-					let cellId = '';
-					if (typeof currentEditingInput !== 'undefined' && currentEditingInput) {
-						cellId = (currentEditingInput.getAttribute('data-cellname') || currentEditingInput.name || currentEditingInput.id || '').toUpperCase();
-					}
-					if (!cellId) {
-						const hdr = document.getElementById('modal-header-val');
-						if (hdr && hdr.innerText) cellId = hdr.innerText.trim().toUpperCase();
-					}
-
-					if (cellId === 'R22_NO_CON_SPC_TP') {
-						const storedTotal = localStorage.getItem(MAP_STORAGE_KEY) || sessionStorage.getItem(MAP_STORAGE_KEY);
-						if (storedTotal !== null && modalInput) {
-							modalInput.value = demoFormatNumber(parseFloat(storedTotal));
-						}
-					}
-				});
-			}
-
-			/* -------------------------------------------------------------------------
-			 * FEATURE 2: NEGATIVE VALUE VALIDATION CHECK
-			 * Disallow negative numbers in any cell across all tables and modals
-			 * ------------------------------------------------------------------------- */
-			const demoNegModal = document.getElementById('demoNegativeValidationModal');
-			const demoNegOkBtn = document.getElementById('demoNegativeValidationOkBtn');
-			let isNegAlertOpen = false;
-			let lastNegativeActiveElement = null;
-
-			function showDemoNegativeAlert(message) {
-				if (isNegAlertOpen) return;
-				isNegAlertOpen = true;
-				lastNegativeActiveElement = document.activeElement;
-
-				if (message && document.getElementById('demoNegativeValidationMsg')) {
-					document.getElementById('demoNegativeValidationMsg').innerText = message;
-				}
-				if (demoNegModal) {
-					demoNegModal.style.display = 'flex';
-					if (demoNegOkBtn) demoNegOkBtn.focus();
-				}
-			}
-
-			function hideDemoNegativeAlert() {
-				if (!isNegAlertOpen) return;
-				isNegAlertOpen = false;
-				if (demoNegModal) demoNegModal.style.display = 'none';
-				if (lastNegativeActiveElement && typeof lastNegativeActiveElement.focus === 'function') {
-					lastNegativeActiveElement.focus();
-				}
-			}
-
-			if (demoNegOkBtn) {
-				demoNegOkBtn.addEventListener('click', hideDemoNegativeAlert);
-			}
-
-			// Intercept '-' key on numeric / table cells
-			document.addEventListener('keydown', function (e) {
-				if (isNegAlertOpen) {
-					if (e.key === 'Enter' || e.keyCode === 13 || e.key === 'Escape') {
-						e.preventDefault();
-						e.stopPropagation();
-						hideDemoNegativeAlert();
-						return;
-					}
-				}
-
-				const target = e.target;
-				if (!target || !target.tagName || target.tagName.toUpperCase() !== 'INPUT') return;
-
-				const isTableCell = target.classList.contains('table-input') ||
-				                    target.classList.contains('input-and-select') ||
-				                    target.classList.contains('remarks-input') ||
-				                    target.id === 'modal-input-val' ||
-				                    target.closest('#usertable') ||
-				                    target.closest('#editRecordModal');
-
-				if (isTableCell && (e.key === '-' || e.key === 'Subtract')) {
-					e.preventDefault();
-					showDemoNegativeAlert("Negative values are not allowed in any cell. Please enter a positive value.");
-				}
-			}, true);
-
-			// Sanitize input if negative value is pasted or entered
-			document.addEventListener('input', function (e) {
-				const target = e.target;
-				if (!target || target.tagName !== 'INPUT') return;
-
-				const isTableCell = target.classList.contains('table-input') ||
-				                    target.classList.contains('input-and-select') ||
-				                    target.id === 'modal-input-val' ||
-				                    target.closest('#usertable') ||
-				                    target.closest('#editRecordModal');
-
-				if (isTableCell && typeof target.value === 'string' && target.value.includes('-')) {
-					target.value = target.value.replace(/-/g, '');
-					showDemoNegativeAlert("Negative values are not allowed in any cell. Negative sign has been removed.");
-				}
-			}, true);
-
-			// On blur or change validation
-			document.addEventListener('change', function (e) {
-				const target = e.target;
-				if (!target || target.tagName !== 'INPUT') return;
-
-				const isTableCell = target.classList.contains('table-input') ||
-				                    target.classList.contains('input-and-select') ||
-				                    target.id === 'modal-input-val' ||
-				                    target.closest('#usertable') ||
-				                    target.closest('#editRecordModal');
-
-				if (isTableCell && target.value) {
-					const clean = demoCleanNumber(target.value);
-					if (clean < 0) {
-						target.value = Math.abs(clean);
-						showDemoNegativeAlert("Negative values are not allowed. Value has been reset to positive.");
-					}
-				}
-			}, true);
-
-			/* -------------------------------------------------------------------------
-			 * FEATURE 3: POP-UP ALERTS FOR ENTIRE COLUMNS '000 AND PERCENTAGE
-			 * Any cell in column VAL_LOS_AED (R6 to R22)  -> '000 Pop-up alert
-			 * Any cell in column PER_DOR_ACCS (R6 to R22) -> Percentage Pop-up alert
-			 * Appears ON TOP OF the edit popup (#editRecordModal).
-			 * Hides on Enter key or OK button, returning focus to modal-input-val.
-			 * ------------------------------------------------------------------------- */
-			const demoFormatModal = document.getElementById('demoFormatAlertModal');
-			const demoFormatOkBtn = document.getElementById('demoFormatAlertOkBtn');
-			const demoFormatTitle = document.getElementById('demoFormatAlertTitle');
-			const demoFormatMsg = document.getElementById('demoFormatAlertMessage');
-			const demoFormatIcon = document.getElementById('demoFormatAlertIcon');
-			const demoFormatIconWrapper = document.getElementById('demoFormatAlertIconWrapper');
-
-			let isFormatAlertOpen = false;
-			let activeFormatTargetInput = null;
-			let lastAlertedCellName = null;
-
-			// Checks whether a given cell name belongs to the '000 or Percentage columns
-			function getDemoFormatConfigForCell(cellName) {
-				if (!cellName) return null;
-				const upper = String(cellName).toUpperCase().trim();
-
-				// Entire VAL_LOS_AED column (R6 to R22)
-				if (upper.endsWith('VAL_LOS_AED') || upper.includes('VAL_LOS_AED')) {
-					return {
-						type: '000',
-						cellName: cellName,
-						title: "Values in '000 Required",
-						message: "Please note: Values for this column must be entered in Thousands ('000 AED).",
-						icon: "fa-building",
-						iconBg: "#e7f1ff",
-						iconColor: "#0d6efd"
-					};
-				}
-
-				// Entire PER_DOR_ACCS column (R6 to R22)
-				if (upper.endsWith('PER_DOR_ACCS') || upper.includes('PER_DOR_ACCS')) {
-					return {
-						type: 'percent',
-						cellName: cellName,
-						title: "Percentage Value Required",
-						message: "Please note: Values for this column must be entered as a Percentage (%).",
-						icon: "fa-percent",
-						iconBg: "#e2f9f3",
-						iconColor: "#0cbc87"
-					};
-				}
-
-				return null;
-			}
-
-			function showDemoFormatAlert(config, targetInput) {
-				if (!config) return;
-
-				isFormatAlertOpen = true;
-				activeFormatTargetInput = targetInput;
-				lastAlertedCellName = config.cellName;
-
-				if (demoFormatTitle) demoFormatTitle.innerText = config.title;
-				if (demoFormatMsg) demoFormatMsg.innerText = config.message;
-				if (demoFormatIcon) demoFormatIcon.className = 'fa ' + config.icon;
-				if (demoFormatIconWrapper) {
-					demoFormatIconWrapper.style.backgroundColor = config.iconBg;
-					demoFormatIconWrapper.style.color = config.iconColor;
-				}
-
-				if (demoFormatModal) {
-					demoFormatModal.style.display = 'flex';
-					setTimeout(() => {
-						if (demoFormatOkBtn) demoFormatOkBtn.focus();
-					}, 50);
-				}
-			}
-
-			function hideDemoFormatAlert() {
-				if (!isFormatAlertOpen) return;
-				isFormatAlertOpen = false;
-				if (demoFormatModal) demoFormatModal.style.display = 'none';
-
-				// Return focus to modal-input-val in editRecordModal smoothly
-				const inputToFocus = document.getElementById('modal-input-val') || activeFormatTargetInput;
-				if (inputToFocus && typeof inputToFocus.focus === 'function') {
-					setTimeout(() => {
-						inputToFocus.focus();
-						if (typeof inputToFocus.select === 'function') {
-							inputToFocus.select();
-						}
-					}, 60);
-				}
-			}
-
-			if (demoFormatOkBtn) {
-				demoFormatOkBtn.addEventListener('click', hideDemoFormatAlert);
-			}
-
-			// Dismiss on Enter key or Escape key
-			document.addEventListener('keydown', function (e) {
-				if (isFormatAlertOpen) {
-					if (e.key === 'Enter' || e.keyCode === 13 || e.key === 'Escape') {
-						e.preventDefault();
-						e.stopPropagation();
-						hideDemoFormatAlert();
-					}
-				}
-			}, true);
-
-			// Trigger when editRecordModal opens for any cell in VAL_LOS_AED or PER_DOR_ACCS columns
-			if (window.jQuery) {
-				$('#editRecordModal').on('shown.bs.modal', function () {
-					let cellName = '';
-					if (currentEditingInput) {
-						cellName = (currentEditingInput.getAttribute('data-cellname') || currentEditingInput.name || currentEditingInput.id || '').toUpperCase();
-					}
-					if (!cellName) {
-						const hdr = document.getElementById('modal-header-val');
-						if (hdr && hdr.innerText) cellName = hdr.innerText.trim().toUpperCase();
-					}
-
-					const config = getDemoFormatConfigForCell(cellName);
-					if (config) {
-						showDemoFormatAlert(config, document.getElementById('modal-input-val'));
-					}
-				});
-			}
-
-			// Also trigger if maker clicks any cell in those columns on the table
-			document.addEventListener('click', function (e) {
-				const target = e.target.closest('input, td');
-				if (!target) return;
-
-				const inputEl = target.tagName === 'INPUT' ? target : target.querySelector('input');
-				if (!inputEl) return;
-
-				const cellName = (inputEl.getAttribute('data-cellname') || inputEl.name || inputEl.id || '').toUpperCase();
-				const config = getDemoFormatConfigForCell(cellName);
-				if (config && (!window.jQuery || !$('#editRecordModal').hasClass('show'))) {
-					showDemoFormatAlert(config, inputEl);
-				}
-			}, true);
-
-			// Reset lastAlertedCellName on blur so user can trigger again if reopened
-			document.addEventListener('focusout', function (e) {
-				setTimeout(() => {
-					if (!isFormatAlertOpen) {
-						lastAlertedCellName = null;
-					}
-				}, 400);
-			}, true);
-
-		})();
-	</script>
-	<!-- ==================== DEMO IMPLEMENTATION END ==================================== -->
-	<!-- ================================================================================= -->
-
 </body>
 
 </html>
