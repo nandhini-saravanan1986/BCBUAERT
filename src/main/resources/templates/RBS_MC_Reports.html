@@ -2313,8 +2313,8 @@
 			</div>
 
 			<div class="d-flex align-items-center gap-2" style="margin-top: 8px;"
-				th:classappend="${DEPARTMENTVALIDATION == 'YES' } ? ' tabmargin' ">
-				<div class="float-left" th:unless="${DEPARTMENTVALIDATION == 'YES'}">
+				th:classappend="${DEPARTMENTVALIDATION == 'YES' or SPECIALALLOCATION == 'YES'} ? ' tabmargin' ">
+				<div class="float-left" th:unless="${DEPARTMENTVALIDATION == 'YES' or SPECIALALLOCATION == 'YES'}">
 					<button class="role-btn" id="bankinformation-btn" onclick="navigateToTab('bankinformation')">Bank
 						Information</button>
 					<button class="role-btn" id="bankconsumers-btn" onclick="navigateToTab('bankconsumers')">Bank
@@ -2335,6 +2335,32 @@
 						onclick="navigateToTab('conductcultureassessment')">Conduct
 						Culture Assessment</button>
 
+				</div>
+
+				<div class="float-left" th:if="${SPECIALALLOCATION == 'YES'}">
+					<button class="role-btn" id="bankinformation-btn"
+						onclick="navigateToTabSpecial('bankinformation')">Bank
+						Information</button>
+					<button class="role-btn" id="bankconsumers-btn" onclick="navigateToTabSpecial('bankconsumers')">Bank
+						Consumers</button>
+					<button class="role-btn" id="complaints-btn"
+						onclick="navigateToTabSpecial('complaints')">Complaints</button>
+					<button class="role-btn" id="retailproducts-btn"
+						onclick="navigateToTabSpecial('retailproducts')">Retail
+						Products</button>
+					<button class="role-btn" id="bankemployee-btn" onclick="navigateToTabSpecial('bankemployee')">Bank
+						Employee</button>
+					<button class="role-btn" id="trainings-btn"
+						onclick="navigateToTabSpecial('trainings')">Trainings</button>
+					<button class="role-btn" id="additionalinformation-btn"
+						onclick="navigateToTabSpecial('additionalinformation')">Additional
+						Information</button>
+					<button class="role-btn" id="islamicbanking-btn"
+						onclick="navigateToTabSpecial('islamicbanking')">Islamic
+						Banking</button>
+					<button class="role-btn" id="conductcultureassessment-btn"
+						onclick="navigateToTabSpecial('conductcultureassessment')">Conduct
+						Culture Assessment</button>
 				</div>
 
 				<div class="float-left" th:if="${DEPARTMENTVALIDATION == 'YES'}">
@@ -2363,7 +2389,7 @@
 						Culture Assessment</button>
 
 				</div>
-				<div class="form-group mb-0" th:unless="${DEPARTMENTVALIDATION=='YES'}"
+				<div class="form-group mb-0" th:unless="${DEPARTMENTVALIDATION=='YES' or SPECIALALLOCATION=='YES'}"
 					th:hidden="${ROLEID != 'ADM-M' and ROLEID != 'ADM-C' and ROLEID != 'MGR'  and ROLEID != 'SUP-ADM' }">
 					<select id="branch" name="branch" style="width: 200px; display: none"
 						class="form-control form-control-sm " onchange="filtertable()" required>
@@ -2393,7 +2419,7 @@
 					</div>
 
 				</div>
-				<div class="form-group mb-0" th:if="${DEPARTMENTVALIDATION!='YES'}">
+				<div class="form-group mb-0" th:if="${DEPARTMENTVALIDATION!='YES' and SPECIALALLOCATION!='YES'}">
 					<div class="picker-wrapper" id="pickerWrapper">
 
 						<input type="text" class="date-input-field" id="dateInput" th:data-report-date="${REPORT_DATE}"
@@ -2423,13 +2449,18 @@
 				<div class="form-group mb-0" th:if="${DEPARTMENTVALIDATION=='YES'}">
 					<button class="role-btn" onclick="navigateTodatapage()">Summary
 					</button>
+					<button type="button" class="role-btn" onclick="navigateToSpecialAllocation()">Special
+						Allocation</button>
+				</div>
+				<div class="form-group mb-0" th:if="${SPECIALALLOCATION=='YES'}">
+					<button type="button" class="role-btn" onclick="navigateTodatapage()">Back to Report</button>
 				</div>
 				<!-- 				<div class="form-group mb-0" th:if="${DEPARTMENTVALIDATION != 'YES' and mgrsummary =='YES' and (ROLEID == 'MGR' or ROLEID == 'SUP-ADM')}">
 					<button class="role-btn" onclick="navigateTodatamgrsumpage()">M/C  View
 					</button>
 				</div> -->
 				<button type="button"
-					th:if="${DEPARTMENTVALIDATION != 'YES' and (ROLEID == 'MGR' or ROLEID == 'SUP-ADM' or ROLEID == 'ADM-M' or ROLEID == 'ADM-C') and formmode != 'conductcultureassessment'}"
+					th:if="${DEPARTMENTVALIDATION != 'YES' and SPECIALALLOCATION != 'YES' and (ROLEID == 'MGR' or ROLEID == 'SUP-ADM' or ROLEID == 'ADM-M' or ROLEID == 'ADM-C') and formmode != 'conductcultureassessment'}"
 					class="role-btn" id="toggleTableBtn" onclick="toggleTable()">
 					Manager View</button>
 				<!-- <div class="form-group mb-0" th:if="${DEPARTMENTVALIDATION != 'YES' and mgrsummary =='NO' and (ROLEID == 'MGR' or ROLEID == 'SUP-ADM')}">
@@ -2437,7 +2468,12 @@
 					</button>
 				</div> -->
 				<div class="form-group mb-0"
-					th:if="${DEPARTMENTVALIDATION != 'YES' and (ROLEID == 'ADM-M' or ROLEID == 'ADM-C')}">
+					th:if="${DEPARTMENTVALIDATION != 'YES' and SPECIALALLOCATION != 'YES' and (ROLEID == 'ADM-M' or ROLEID == 'ADM-C' or ROLEID == 'MGR' or ROLEID == 'SUP-ADM')}">
+					<button type="button" class="role-btn" onclick="navigateToSpecialAllocation()">Special
+						Allocation</button>
+				</div>
+				<div class="form-group mb-0"
+					th:if="${DEPARTMENTVALIDATION != 'YES' and SPECIALALLOCATION != 'YES' and (ROLEID == 'ADM-M' or ROLEID == 'ADM-C')}">
 
 					<input type="hidden" name="selecteddept" id="selecteddeptHidden" th:value="${DEPARTMENT}" />
 
@@ -16903,23 +16939,110 @@
 			</div>
 		</div>
 	</div>
-	<div id="negativeValueAlertOverlay" style="display: none; position: fixed; inset: 0; z-index: 10050; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); align-items: center; justify-content: center;">
-		<div style="width: 100%; max-width: 400px; margin: 16px; background: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);">
-			<div class="menu-title-header" style="padding: 12px 18px; display: flex; align-items: center; justify-content: space-between;">
+	<div id="negativeValueAlertOverlay"
+		style="display: none; position: fixed; inset: 0; z-index: 10050; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); align-items: center; justify-content: center;">
+		<div
+			style="width: 100%; max-width: 400px; margin: 16px; background: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);">
+			<div class="menu-title-header"
+				style="padding: 12px 18px; display: flex; align-items: center; justify-content: space-between;">
 				<div class="modal-title" style="color: #ffffff; margin: 0; font-weight: bold; font-size: 16px;">
 					<i class="fa fa-exclamation-triangle" style="margin-right: 8px;"></i>Validation Alert
 				</div>
-				<button type="button" id="negValAlertCloseBtn" aria-label="Close" style="background: none; border: none; color: #ffffff; font-size: 20px; line-height: 1; cursor: pointer;">&times;</button>
+				<button type="button" id="negValAlertCloseBtn" aria-label="Close"
+					style="background: none; border: none; color: #ffffff; font-size: 20px; line-height: 1; cursor: pointer;">&times;</button>
 			</div>
 			<div style="padding: 22px 24px 16px 24px; text-align: center;">
-				<div style="width: 46px; height: 46px; margin: 0 auto 12px auto; border-radius: 50%; background: #fff3cd; color: #dc3545; display: flex; align-items: center; justify-content: center; font-size: 22px;">
+				<div
+					style="width: 46px; height: 46px; margin: 0 auto 12px auto; border-radius: 50%; background: #fff3cd; color: #dc3545; display: flex; align-items: center; justify-content: center; font-size: 22px;">
 					<i class="fa fa-ban"></i>
 				</div>
-				<p style="margin: 0; font-size: 15px; font-weight: 600; color: #333;">Negative values are not allowed.</p>
-				<p style="margin: 6px 0 0 0; font-size: 12px; color: #6c757d;">Please enter a valid non-negative value (0 or greater).</p>
+				<p style="margin: 0; font-size: 15px; font-weight: 600; color: #333;">Negative values are not allowed.
+				</p>
+				<p style="margin: 6px 0 0 0; font-size: 12px; color: #6c757d;">Please enter a valid non-negative value
+					(0 or greater).</p>
 			</div>
-			<div style="padding: 12px 20px 16px 20px; background-color: #f8f9fa; border-top: 1px solid #e9ecef; display: flex; justify-content: center;">
+			<div
+				style="padding: 12px 20px 16px 20px; background-color: #f8f9fa; border-top: 1px solid #e9ecef; display: flex; justify-content: center;">
 				<button type="button" class="role-btn" id="negValAlertOkBtn" style="min-width: 96px;">OK</button>
+			</div>
+		</div>
+	</div>
+	<div id="specialAllocAlertOverlay"
+		style="display: none; position: fixed; inset: 0; z-index: 10055; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); align-items: center; justify-content: center;">
+		<div
+			style="width: 100%; max-width: 420px; margin: 16px; background: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);">
+			<div class="menu-title-header"
+				style="padding: 12px 18px; display: flex; align-items: center; justify-content: space-between;">
+				<div class="modal-title" id="specialAllocAlertTitle"
+					style="color: #ffffff; margin: 0; font-weight: bold; font-size: 16px;">
+					<i class="fa fa-info-circle" style="margin-right: 8px;"></i>Field Instruction
+				</div>
+				<button type="button" id="specialAllocAlertCloseBtn" aria-label="Close"
+					style="background: none; border: none; color: #ffffff; font-size: 20px; line-height: 1; cursor: pointer;">&times;</button>
+			</div>
+			<div style="padding: 22px 24px 16px 24px; text-align: center;">
+				<div id="specialAllocAlertIconWrap"
+					style="width: 46px; height: 46px; margin: 0 auto 12px auto; border-radius: 50%; background: #e8f4fd; color: #0c5460; display: flex; align-items: center; justify-content: center; font-size: 22px;">
+					<i class="fa fa-info"></i>
+				</div>
+				<p id="specialAllocAlertMsg" style="margin: 0; font-size: 15px; font-weight: 600; color: #333;"></p>
+			</div>
+			<div
+				style="padding: 12px 20px 16px 20px; background-color: #f8f9fa; border-top: 1px solid #e9ecef; display: flex; justify-content: center;">
+				<button type="button" class="role-btn" id="specialAllocAlertOkBtn" style="min-width: 96px;">OK</button>
+			</div>
+		</div>
+	</div>
+	<div class="modal fade" id="specialColEditorModal" tabindex="-1" role="dialog" aria-hidden="true">
+		<div class="modal-dialog modal-dialog-centered" role="document">
+			<div class="modal-content" style="border: none; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);">
+				<div class="menu-title-header"
+					style="padding: 14px 20px; display: flex; align-items: center; justify-content: space-between;">
+					<div class="modal-title" style="color: white; margin: 0; font-weight: bold; font-size: 16px;">
+						Column Popup Settings
+					</div>
+					<button type="button" class="close" data-dismiss="modal"
+						style="color: white; opacity: 1;">&times;</button>
+				</div>
+				<div class="modal-body" style="padding: 18px 22px;">
+					<input type="hidden" id="specColEditorKey" />
+					<div class="form-group mb-3">
+						<label style="font-size: 12px; font-weight: 600; color: #6c757d;">Report Column Header</label>
+						<div id="specColEditorHeaderText"
+							style="font-size: 14px; font-weight: 600; color: #212529; background: #f8f9fa; padding: 8px 10px; border-radius: 4px; border: 1px solid #e9ecef;">
+						</div>
+					</div>
+					<div class="form-group mb-3">
+						<label
+							style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 14px;">
+							<input type="checkbox" id="specColEditorEnabled" />
+							Show instruction popup when user clicks any cell in this column
+						</label>
+					</div>
+					<div class="form-group mb-3">
+						<label style="font-size: 13px; font-weight: 600;">Quick Preset</label>
+						<select id="specColEditorPreset" class="form-control form-control-sm">
+							<option value="CUSTOM">Custom Message</option>
+							<option value="THOUSANDS">Values in '000s</option>
+							<option value="PERCENTAGE">Percentage (0 - 100%)</option>
+						</select>
+					</div>
+					<div class="form-group mb-3">
+						<label style="font-size: 13px; font-weight: 600;">Popup Title</label>
+						<input type="text" id="specColEditorTitle" class="form-control form-control-sm"
+							placeholder="Field Instruction" />
+					</div>
+					<div class="form-group mb-0">
+						<label style="font-size: 13px; font-weight: 600;">Popup Message</label>
+						<textarea id="specColEditorMessage" class="form-control form-control-sm" rows="3"
+							placeholder="Enter the message to display when user clicks a cell in this column..."></textarea>
+					</div>
+				</div>
+				<div class="modal-footer"
+					style="border-top: 1px solid #e9ecef; padding: 12px 20px; background-color: #f8f9fa;">
+					<button type="button" class="role-btn" data-dismiss="modal">Cancel</button>
+					<button type="button" class="role-btn" id="specColEditorApplyBtn">Apply</button>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -17620,6 +17743,17 @@
 			document.getElementById("bob-loader").setAttribute("aria-hidden", "false");
 			window.location.href = 'RT_MC_Reports?formmode=' + tabId + '&deptvalid=YES' + '&reportDate=' + contextReportDate + '&timeperiod=' + timeperiod;
 		}
+		function navigateToTabSpecial(tabId) {
+			const contextReportDate = /*[[${REPORT_DATE}]]*/ '';
+			const timeperiod = /*[[${timeperiod}]]*/ '';
+			document.getElementById("bob-loader").setAttribute("aria-hidden", "false");
+			window.location.href = 'RT_MC_Reports?formmode=' + tabId + '&specialvalid=YES' + '&reportDate=' + contextReportDate + '&timeperiod=' + timeperiod;
+		}
+		function navigateToSpecialAllocation() {
+			const params = new URLSearchParams(window.location.search);
+			const tabId = params.get('formmode') || 'bankinformation';
+			navigateToTabSpecial(tabId);
+		}
 
 		function handleClick(tabId) {
 			// Remove active class from all buttons
@@ -17671,7 +17805,35 @@
 		document.addEventListener("DOMContentLoaded", function () {
 
 			const dataType = /*[[${DEPARTMENTVALIDATION}]]*/ null;
+			const specialAllocFlag = /*[[${SPECIALALLOCATION}]]*/ 'NO';
 			const DB_CALC_OPERATIONS = /*[[${funcList}]]*/['SUM', 'MAX', 'AVG', 'MIN'];
+			const SPECIAL_ALLOC_LIST = /*[[${specialAllocList}]]*/[];
+
+			window.MC_DEPT_VALIDATION_MODE = (dataType && dataType.trim().toUpperCase() === 'YES');
+			window.MC_SPECIAL_ALLOC_MODE = (specialAllocFlag && specialAllocFlag.trim().toUpperCase() === 'YES');
+			window.MC_SPECIAL_ROW_RULES = {};
+			window.MC_SPECIAL_COL_RULES = {};
+			window.loadSpecialAllocMap = function (list) {
+				window.MC_SPECIAL_ROW_RULES = {};
+				window.MC_SPECIAL_COL_RULES = {};
+				if (!Array.isArray(list)) return;
+				list.forEach(item => {
+					if (!item || !item.targetType || !item.targetKey) return;
+					const tType = String(item.targetType).trim().toUpperCase();
+					const tKey = String(item.targetKey).trim().toUpperCase();
+					if (tType === 'ROW') {
+						window.MC_SPECIAL_ROW_RULES[tKey] = (item.allocMode || 'BOTH').toUpperCase();
+					} else if (tType === 'COLUMN') {
+						window.MC_SPECIAL_COL_RULES[tKey] = {
+							popupEnabled: item.popupEnabled || 'N',
+							popupType: item.popupType || 'CUSTOM',
+							popupTitle: item.popupTitle || 'Field Instruction',
+							popupMessage: item.popupMessage || ''
+						};
+					}
+				});
+			};
+			window.loadSpecialAllocMap(SPECIAL_ALLOC_LIST);
 
 			if (dataType && dataType.trim().toUpperCase() === 'YES') {
 				console.log("Loading DEPARTMENTVALIDATION Functions");
@@ -17735,26 +17897,41 @@
 						content.className = 'select-content';
 						content.setAttribute('data-owner', wrapper.id);
 
-						const allLabel = document.createElement('label');
-						allLabel.innerHTML = `<input type="checkbox" value="ALL" class="select-all-cb" style="accent-color: #E67E00;">ALL`;
-						content.appendChild(allLabel);
+						const cellIdentifier = (input.getAttribute('data-cellname') || input.name || input.id || '').toUpperCase();
+						const rowMatch = cellIdentifier.match(/^(R\d+)_/);
+						const rowKey = rowMatch ? rowMatch[1] : '';
+						const rowAllocMode = (rowKey && window.MC_SPECIAL_ROW_RULES && window.MC_SPECIAL_ROW_RULES[rowKey])
+							? window.MC_SPECIAL_ROW_RULES[rowKey]
+							: 'BOTH';
+						const allowDept = rowAllocMode === 'DEPT' || rowAllocMode === 'BOTH';
+						const allowFunc = rowAllocMode === 'FUNC' || rowAllocMode === 'BOTH';
+
+						if (allowDept) {
+							const allLabel = document.createElement('label');
+							allLabel.innerHTML = `<input type="checkbox" value="ALL" class="select-all-cb" style="accent-color: #E67E00;">ALL`;
+							content.appendChild(allLabel);
+						}
 
 						const naLabel = document.createElement('label');
 						naLabel.innerHTML = `<input type="checkbox" value="Not Applicable" class="select-na-cb" style="accent-color: #E67E00;">Not Applicable`;
 						content.appendChild(naLabel);
 
-						const calcOps = (DB_CALC_OPERATIONS && DB_CALC_OPERATIONS.length > 0) ? DB_CALC_OPERATIONS : ['SUM', 'MAX', 'AVG', 'MIN'];
-						calcOps.forEach(op => {
-							const calcLabel = document.createElement('label');
-							calcLabel.innerHTML = `<input type="checkbox" value="${op}" class="select-calc-cb" style="accent-color: #E67E00;"> <span>${op}</span>`;
-							content.appendChild(calcLabel);
-						});
+						if (allowFunc) {
+							const calcOps = (DB_CALC_OPERATIONS && DB_CALC_OPERATIONS.length > 0) ? DB_CALC_OPERATIONS : ['SUM', 'MAX', 'AVG', 'MIN'];
+							calcOps.forEach(op => {
+								const calcLabel = document.createElement('label');
+								calcLabel.innerHTML = `<input type="checkbox" value="${op}" class="select-calc-cb" style="accent-color: #E67E00;"> <span>${op}</span>`;
+								content.appendChild(calcLabel);
+							});
+						}
 
-						backendOptions.forEach(opt => {
-							const label = document.createElement('label');
-							label.innerHTML = `<input type="checkbox" value="${opt.value}"> <span>${opt.text}</span>`;
-							content.appendChild(label);
-						});
+						if (allowDept) {
+							backendOptions.forEach(opt => {
+								const label = document.createElement('label');
+								label.innerHTML = `<input type="checkbox" value="${opt.value}"> <span>${opt.text}</span>`;
+								content.appendChild(label);
+							});
+						}
 
 						wrapper.appendChild(btn);
 						wrapper.appendChild(content);
@@ -19572,7 +19749,7 @@
 			});
 
 
-			if (deptValidation !== 'YES') {
+			if (deptValidation !== 'YES' && !window.MC_SPECIAL_ALLOC_MODE) {
 				currentEditingInput = null;
 				currentRowCol2Value = "";
 
@@ -21930,6 +22107,363 @@
 				}, true);
 			})();
 
+			let specialAllocPopupTargetEl = null;
+
+			function showSpecialAllocationPopup(title, message, targetEl, variant) {
+				const overlay = document.getElementById('specialAllocAlertOverlay');
+				const titleEl = document.getElementById('specialAllocAlertTitle');
+				const msgEl = document.getElementById('specialAllocAlertMsg');
+				const iconWrap = document.getElementById('specialAllocAlertIconWrap');
+				const okBtn = document.getElementById('specialAllocAlertOkBtn');
+				if (!overlay || !message) return;
+				specialAllocPopupTargetEl = targetEl || null;
+				const mode = variant || 'info';
+				if (titleEl) {
+					const headerIcon = mode === 'success' ? 'fa-check-circle' : (mode === 'error' ? 'fa-exclamation-triangle' : 'fa-info-circle');
+					titleEl.innerHTML = '<i class="fa ' + headerIcon + '" style="margin-right: 8px;"></i>' + (title || 'Field Instruction');
+				}
+				if (iconWrap) {
+					if (mode === 'success') {
+						iconWrap.style.background = '#d4edda';
+						iconWrap.style.color = '#155724';
+						iconWrap.innerHTML = '<i class="fa fa-check"></i>';
+					} else if (mode === 'error') {
+						iconWrap.style.background = '#f8d7da';
+						iconWrap.style.color = '#721c24';
+						iconWrap.innerHTML = '<i class="fa fa-times"></i>';
+					} else {
+						iconWrap.style.background = '#e8f4fd';
+						iconWrap.style.color = '#0c5460';
+						iconWrap.innerHTML = '<i class="fa fa-info"></i>';
+					}
+				}
+				if (msgEl) {
+					msgEl.textContent = message;
+				}
+				overlay.style.display = 'flex';
+				if (okBtn) {
+					setTimeout(() => okBtn.focus(), 0);
+				}
+			}
+
+			function closeSpecialAllocationPopup() {
+				const overlay = document.getElementById('specialAllocAlertOverlay');
+				if (overlay) overlay.style.display = 'none';
+				const el = specialAllocPopupTargetEl;
+				specialAllocPopupTargetEl = null;
+				if (el && !el.readOnly && !el.disabled) {
+					setTimeout(() => {
+						el.focus();
+						if (typeof el.select === 'function') el.select();
+					}, 0);
+				}
+			}
+
+			(function initSpecialAllocationPopup() {
+				const overlay = document.getElementById('specialAllocAlertOverlay');
+				const okBtn = document.getElementById('specialAllocAlertOkBtn');
+				const closeBtn = document.getElementById('specialAllocAlertCloseBtn');
+				if (okBtn) okBtn.addEventListener('click', closeSpecialAllocationPopup);
+				if (closeBtn) closeBtn.addEventListener('click', closeSpecialAllocationPopup);
+				if (overlay) {
+					overlay.addEventListener('click', function (e) {
+						if (e.target === overlay) closeSpecialAllocationPopup();
+					});
+				}
+				document.addEventListener('keydown', function (e) {
+					if (overlay && overlay.style.display === 'flex' && (e.key === 'Enter' || e.key === 'Escape')) {
+						e.preventDefault();
+						e.stopPropagation();
+						closeSpecialAllocationPopup();
+					}
+				}, true);
+
+				if (window.jQuery) {
+					$('#editRecordModal').on('shown.bs.modal', function () {
+						if (window.MC_DEPT_VALIDATION_MODE || !currentEditingInput) return;
+						const rawCell = (currentEditingInput.getAttribute
+							? (currentEditingInput.getAttribute('data-cellname') || currentEditingInput.name || currentEditingInput.id)
+							: (currentEditingInput.name || currentEditingInput.id)) || '';
+						const colKey = rawCell.replace(/^R\d+_/i, '').toUpperCase();
+						const rule = (window.MC_SPECIAL_COL_RULES && colKey) ? window.MC_SPECIAL_COL_RULES[colKey] : null;
+						if (rule && rule.popupEnabled === 'Y' && rule.popupMessage && rule.popupMessage.trim() !== '') {
+							showSpecialAllocationPopup(rule.popupTitle, rule.popupMessage, document.getElementById('modal-input-val'));
+						}
+					});
+				}
+			})();
+
+			function getSpecialAllocFormMode() {
+				return new URLSearchParams(window.location.search).get('formmode') || 'bankinformation';
+			}
+
+			function updateHeaderBadgeAppearance(badgeBtn, rule) {
+				if (!badgeBtn) return;
+				if (rule && rule.popupEnabled === 'Y') {
+					let label = 'Popup: ON';
+					if (rule.popupType === 'THOUSANDS') label = "Popup: '000s";
+					else if (rule.popupType === 'PERCENTAGE') label = 'Popup: % (0-100)';
+					badgeBtn.innerHTML = '<i class="fa fa-bell"></i> ' + label;
+					badgeBtn.style.backgroundColor = '#e67e00';
+					badgeBtn.style.color = '#ffffff';
+					badgeBtn.style.borderColor = '#d35400';
+				} else {
+					badgeBtn.innerHTML = '<i class="fa fa-bell-o"></i> Set Popup';
+					badgeBtn.style.backgroundColor = '#ffffff';
+					badgeBtn.style.color = '#495057';
+					badgeBtn.style.borderColor = '#ced4da';
+				}
+			}
+
+			function openColumnPopupEditor(colKey, headerText, badgeBtn) {
+				const cur = (window.MC_SPECIAL_COL_RULES && window.MC_SPECIAL_COL_RULES[colKey]) || {
+					popupEnabled: 'N', popupType: 'CUSTOM', popupTitle: 'Field Instruction', popupMessage: ''
+				};
+				document.getElementById('specColEditorKey').value = colKey;
+				document.getElementById('specColEditorHeaderText').textContent = headerText || colKey;
+				document.getElementById('specColEditorEnabled').checked = (cur.popupEnabled === 'Y');
+				document.getElementById('specColEditorPreset').value = cur.popupType || 'CUSTOM';
+				document.getElementById('specColEditorTitle').value = cur.popupTitle || 'Field Instruction';
+				document.getElementById('specColEditorMessage').value = cur.popupMessage || '';
+				window._activeSpecColBadge = badgeBtn;
+				$('#specialColEditorModal').modal('show');
+			}
+
+			(function initSpecialAllocationInlineMode() {
+				const presetEl = document.getElementById('specColEditorPreset');
+				if (presetEl) {
+					presetEl.addEventListener('change', function () {
+						const titleEl = document.getElementById('specColEditorTitle');
+						const msgEl = document.getElementById('specColEditorMessage');
+						const enabledEl = document.getElementById('specColEditorEnabled');
+						if (this.value === 'THOUSANDS') {
+							titleEl.value = "Values in '000s";
+							msgEl.value = "Please enter the value in '000s.";
+							enabledEl.checked = true;
+						} else if (this.value === 'PERCENTAGE') {
+							titleEl.value = "Percentage Value";
+							msgEl.value = "Please enter a percentage value (0 to 100%).";
+							enabledEl.checked = true;
+						}
+					});
+				}
+
+				const applyBtn = document.getElementById('specColEditorApplyBtn');
+				if (applyBtn) {
+					applyBtn.addEventListener('click', function () {
+						const colKey = document.getElementById('specColEditorKey').value;
+						if (!colKey) return;
+						const rule = {
+							popupEnabled: document.getElementById('specColEditorEnabled').checked ? 'Y' : 'N',
+							popupType: document.getElementById('specColEditorPreset').value || 'CUSTOM',
+							popupTitle: document.getElementById('specColEditorTitle').value.trim() || 'Field Instruction',
+							popupMessage: document.getElementById('specColEditorMessage').value.trim()
+						};
+						if (!window.MC_SPECIAL_COL_RULES) window.MC_SPECIAL_COL_RULES = {};
+						window.MC_SPECIAL_COL_RULES[colKey] = rule;
+						updateHeaderBadgeAppearance(window._activeSpecColBadge, rule);
+						$('#specialColEditorModal').modal('hide');
+					});
+				}
+
+				if (!window.MC_SPECIAL_ALLOC_MODE) return;
+
+				if (window.jQuery) {
+					$('#editRecordModal').on('show.bs.modal', function (e) {
+						if (window.MC_SPECIAL_ALLOC_MODE) {
+							e.preventDefault();
+						}
+					});
+				}
+
+				function renderSpecialAllocInline() {
+					document.querySelectorAll('.text-right.ml-auto').forEach(toolbar => {
+						const btnGroup = toolbar.querySelector('div');
+						if (!btnGroup || btnGroup.querySelector('.special-alloc-submit-btn')) return;
+						// Match Department Validation toolbar: hide MC-view Download/Consolidated/Verify/SignOff buttons, show Submit cleanly
+						btnGroup.querySelectorAll('button').forEach(b => {
+							const txt = (b.textContent || '').trim();
+							if (b.id === 'downloadBtn' || b.id === 'verifyBtn' || b.id === 'checkerRemarksBtn'
+								|| txt === 'SignOff' || txt.includes('Consolidated')) {
+								b.style.display = 'none';
+							}
+						});
+						const submitBtn = document.createElement('button');
+						submitBtn.type = 'button';
+						submitBtn.className = 'role-btn special-alloc-submit-btn';
+						submitBtn.style.marginLeft = '4px';
+						submitBtn.style.marginRight = '6px';
+						submitBtn.textContent = 'Submit';
+						submitBtn.addEventListener('click', function () {
+							window.saveSpecialAllocations();
+						});
+						btnGroup.insertBefore(submitBtn, btnGroup.firstChild);
+					});
+
+					document.querySelectorAll('.refund-table').forEach(table => {
+						const theadRows = Array.from(table.querySelectorAll('thead tr'));
+						const headerRow = theadRows.length ? theadRows[theadRows.length - 1] : null;
+						const tbody = table.querySelector('tbody');
+						if (!headerRow || !tbody) return;
+
+						// Find insert index right after Bank & Product (first 2 columns), so frozen columns stay aligned
+						const insertIdx = Math.min(2, headerRow.children.length);
+
+						// 1. Add "Dropdown Mode" header column
+						const modeTh = document.createElement('th');
+						modeTh.style.minWidth = '125px';
+						modeTh.textContent = 'Dropdown Mode';
+						if (theadRows.length > 1) {
+							// If multi-row thead, put in top row with rowspan so column indices stay aligned
+							modeTh.setAttribute('rowspan', theadRows.length);
+							const topRow = theadRows[0];
+							const topInsert = Math.min(2, topRow.children.length);
+							topRow.insertBefore(modeTh, topRow.children[topInsert] || null);
+						} else {
+							headerRow.insertBefore(modeTh, headerRow.children[insertIdx] || null);
+						}
+
+						// 2. Map each original column index to its columnKey from the body cells
+						const colKeyByIndex = {};
+						const bodyRows = Array.from(tbody.querySelectorAll('tr'));
+						bodyRows.forEach(tr => {
+							const cells = Array.from(tr.children);
+							let detectedRowKey = '';
+							cells.forEach((td, idx) => {
+								const inp = td.querySelector('input[name], input[id], input[data-cellname]');
+								if (!inp) return;
+								const raw = (inp.getAttribute('data-cellname') || inp.name || inp.id || '').trim().toUpperCase();
+								const m = raw.match(/^(R\d+)_(.+)$/);
+								if (m) {
+									if (!detectedRowKey) detectedRowKey = m[1];
+									if (inp.classList.contains('input-and-select') && !colKeyByIndex[idx]) {
+										colKeyByIndex[idx] = m[2];
+									}
+								}
+							});
+
+							// Insert Row Mode selector cell right after Bank & Product
+							const modeTd = document.createElement('td');
+							modeTd.style.verticalAlign = 'middle';
+							if (detectedRowKey) {
+								const curMode = (window.MC_SPECIAL_ROW_RULES && window.MC_SPECIAL_ROW_RULES[detectedRowKey]) || 'BOTH';
+								modeTd.innerHTML = `
+									<select class="form-control form-control-sm special-row-mode-select" data-rowkey="${detectedRowKey}" style="min-width: 145px; font-size: 12px;">
+										<option value="BOTH" ${curMode === 'BOTH' ? 'selected' : ''}>Both (Dept &amp; Func)</option>
+										<option value="DEPT" ${curMode === 'DEPT' ? 'selected' : ''}>Department Only</option>
+										<option value="FUNC" ${curMode === 'FUNC' ? 'selected' : ''}>Function Only</option>
+									</select>`;
+							}
+							tr.insertBefore(modeTd, tr.children[insertIdx] || null);
+						});
+
+						// 3. Add "Set Popup" button directly on each data column header (using actual report header text!)
+						const headerCells = Array.from(headerRow.children);
+						// Note: if single-row thead, indices >= insertIdx shifted by +1 due to modeTh
+						const shift = (theadRows.length === 1) ? 1 : 0;
+						Object.keys(colKeyByIndex).forEach(origIdxStr => {
+							const origIdx = parseInt(origIdxStr, 10);
+							const thIdx = origIdx >= insertIdx ? origIdx + shift : origIdx;
+							const th = headerCells[thIdx];
+							const colKey = colKeyByIndex[origIdxStr];
+							if (!th || !colKey) return;
+
+							const headerText = (th.innerText || '').replace(/\s+/g, ' ').trim();
+							const btn = document.createElement('button');
+							btn.type = 'button';
+							btn.className = 'btn btn-xs mt-1 special-col-badge';
+							btn.style.cssText = 'display: block; margin: 6px auto 0 auto; font-size: 11px; padding: 2px 8px; border-radius: 12px; border: 1px solid #ced4da; cursor: pointer;';
+							const curRule = (window.MC_SPECIAL_COL_RULES && window.MC_SPECIAL_COL_RULES[colKey]) || null;
+							updateHeaderBadgeAppearance(btn, curRule);
+							btn.addEventListener('click', function (e) {
+								e.preventDefault();
+								e.stopPropagation();
+								openColumnPopupEditor(colKey, headerText, btn);
+							});
+							th.appendChild(btn);
+						});
+						// Special Allocation screen only: less padding and a slightly smaller header font (12px), so the header is not too tall.
+						theadRows.forEach(function (tr) {
+							Array.from(tr.children).forEach(function (cell) {
+								cell.style.setProperty('padding', '2px 3px', 'important');
+								cell.style.setProperty('font-size', '12px', 'important');
+								cell.style.setProperty('line-height', '1.1', 'important');
+							});
+						});
+					});
+				}
+
+				if (document.readyState === 'loading') {
+					document.addEventListener('DOMContentLoaded', renderSpecialAllocInline);
+				} else {
+					renderSpecialAllocInline();
+				}
+			})();
+
+			window.saveSpecialAllocations = function () {
+				const formMode = getSpecialAllocFormMode();
+				const payload = [];
+				const seenRows = new Set();
+
+				document.querySelectorAll('.special-row-mode-select').forEach(sel => {
+					const rk = sel.getAttribute('data-rowkey');
+					if (!rk || seenRows.has(rk)) return;
+					seenRows.add(rk);
+					payload.push({
+						formMode: formMode,
+						targetType: 'ROW',
+						targetKey: rk,
+						allocMode: sel.value,
+						popupEnabled: 'N',
+						popupType: 'NONE',
+						popupTitle: '',
+						popupMessage: ''
+					});
+				});
+
+				if (window.MC_SPECIAL_COL_RULES) {
+					Object.keys(window.MC_SPECIAL_COL_RULES).forEach(ck => {
+						const rule = window.MC_SPECIAL_COL_RULES[ck];
+						if (!rule) return;
+						payload.push({
+							formMode: formMode,
+							targetType: 'COLUMN',
+							targetKey: ck,
+							allocMode: 'BOTH',
+							popupEnabled: rule.popupEnabled === 'Y' ? 'Y' : 'N',
+							popupType: rule.popupType || 'CUSTOM',
+							popupTitle: rule.popupTitle || 'Field Instruction',
+							popupMessage: rule.popupMessage || ''
+						});
+					});
+				}
+
+				const saveBtns = document.querySelectorAll('.special-alloc-submit-btn');
+				saveBtns.forEach(b => { b.disabled = true; });
+				const loader = document.getElementById('bob-loader');
+				if (loader) loader.setAttribute('aria-hidden', 'false');
+
+				fetch('./saveSpecialAllocations', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(payload)
+				})
+					.then(res => {
+						if (!res.ok) throw new Error('Save failed');
+						return res.text();
+					})
+					.then(() => {
+						showSpecialAllocationPopup('Success', 'Special allocations saved successfully!', null, 'success');
+					})
+					.catch(err => {
+						showSpecialAllocationPopup('Error', 'Failed to save special allocations: ' + err.message, null, 'error');
+					})
+					.finally(() => {
+						if (loader) loader.setAttribute('aria-hidden', 'true');
+						saveBtns.forEach(b => { b.disabled = false; });
+					});
+			};
+
 			function isNegativeNumericValue(raw) {
 				if (raw === null || raw === undefined) return false;
 				const trimmed = String(raw).trim().replace(/,/g, '');
@@ -22052,7 +22586,7 @@
 				});
 			}
 
-			if (deptValidation !== 'YES') {
+			if (deptValidation !== 'YES' && !window.MC_SPECIAL_ALLOC_MODE) {
 
 				let ptReportData1 = /*[[${deptreportlist}]]*/ null;
 				let ptReportData2 = /*[[${deptreportlist2}]]*/ null;
@@ -23341,7 +23875,7 @@
 			const toggleBtn = document.getElementById("toggleTableBtn");
 
 			const deptValidation = /*[[${DEPARTMENTVALIDATION}]]*/ 'NO';
-			if (deptValidation === 'YES') return;
+			if (deptValidation === 'YES' || window.MC_SPECIAL_ALLOC_MODE) return;
 
 			if (window.isMgrSelecting) {
 				let cancelBtn = document.getElementById('btn-cancel-selection');
@@ -23692,7 +24226,7 @@
 		}
 
 		#mcSignOffTable th:nth-child(4) {
-			width: 12%;
+			width: 13%;
 		}
 
 		#mcSignOffTable th:nth-child(5) {
@@ -23700,7 +24234,7 @@
 		}
 
 		#mcSignOffTable th:nth-child(6) {
-			width: 12%;
+			width: 16%;
 		}
 
 		#mcSignOffTable th:nth-child(7) {
@@ -23708,22 +24242,18 @@
 		}
 
 		#mcSignOffTable th:nth-child(8) {
-			width: 13%;
+			width: 18%;
 		}
 
 		#mcSignOffTable th:nth-child(9) {
 			width: 11%;
-		}
-
-		#mcSignOffTable th:nth-child(10) {
-			width: 10%;
 		}
 	</style>
 	<div class="modal fade" id="mcSignOffModal" tabindex="-1" role="dialog" aria-hidden="true" data-backdrop="static">
 		<div class="modal-dialog modal-dialog-centered" role="document" style="max-width: 96vw; width: 1250px;">
 			<div class="modal-content" style="border: none; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);">
 				<div class="modal-header" style="background: #ff7a00; color: #fff;">
-					<h5 class="modal-title" style="font-weight: bold;">Sign Off</h5>
+					<h5 class="modal-title" style="font-weight: bold;">Dept Sign Off</h5>
 				</div>
 				<div class="modal-body">
 					<div style="font-weight: bold; font-size: 16px;" id="mcSignOffTableName"></div>
@@ -23788,7 +24318,7 @@
 				signOffBtn.type = 'button';
 				signOffBtn.id = 'mcSignOffBtn';
 				signOffBtn.className = 'role-btn';
-				signOffBtn.innerText = 'SignOff';
+				signOffBtn.innerText = 'Dept Sign Off';
 				signOffBtn.style.display = 'none';
 				signOffBtn.addEventListener('click', openSignOff);
 				holder.appendChild(signOffBtn);
@@ -23830,26 +24360,29 @@
 			}
 
 			function renderModal(d) {
-				document.getElementById('mcSignOffTableName').innerText = 'Table: ' + d.tableName;
+				document.getElementById('mcSignOffTableName').innerText = 'Department: ' + d.department;
 				document.getElementById('mcSignOffPeriod').innerText = d.periodLabel;
 
 				const heads = ['S.No', 'Department', 'Data Points', 'Maker', 'Maker Date and Time', 'Checker', 'Checker Date and Time',
-					'Department Head', 'Department Head Date and Time', 'Evidence Uploaded'];
-				document.getElementById('mcSignOffHead').innerHTML = '<tr>' + heads.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr>';
+					'Department Head Name<br>Date &amp; Time', 'Evidence Uploaded'];
+				document.getElementById('mcSignOffHead').innerHTML = '<tr>' + heads.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr>';
 
 				let html = '';
 				d.rows.forEach(function (r) {
-					html += '<tr><td>' + esc(r.sno) + '</td><td>' + esc(r.department) + '</td><td></td>'
+					html += '<tr><td>' + esc(r.sno) + '</td><td>' + esc(r.department) + '</td><td>' + esc(r.dataPoints) + '</td>'
 						+ '<td>' + person(r.makerName, r.makerId) + '</td><td>' + esc(r.makerDateTime) + '</td>'
-						+ '<td>' + person(r.checkerName, r.checkerId) + '</td><td>' + esc(r.checkerDateTime) + '</td>'
-						+ '<td><label style="margin:0; font-weight:normal;"><input type="checkbox" id="mcIsDeptHead"> Checker is also the Department Head</label></td>'
-						+ '<td id="mcDeptHeadTime"></td>'
+						+ '<td>' + person(r.checkerName, r.checkerId)
+						+ '<label style="display:block; margin:6px 0 0; font-weight:normal;"><input type="checkbox" id="mcIsDeptHead"> Checker is also the Department Head</label></td>'
+						+ '<td>' + esc(r.checkerDateTime) + '</td>'
+						+ '<td id="mcDeptHeadCell"></td>'
 						+ '<td><select id="mcEvidence" class="form-control form-control-sm"><option value="">Select</option><option value="Y">Yes</option><option value="N">No</option></select></td></tr>';
 				});
 				document.getElementById('mcSignOffBody').innerHTML = html;
 
 				document.getElementById('mcIsDeptHead').addEventListener('change', function () {
-					document.getElementById('mcDeptHeadTime').innerText = this.checked ? (d.now || '') : '';
+					// ticked: same checker name, id, date and time; not ticked: the cell stays blank
+					const r0 = d.rows[0] || {};
+					document.getElementById('mcDeptHeadCell').innerHTML = this.checked ? person(r0.checkerName, r0.checkerId) + '<br>' + esc(r0.checkerDateTime) : '';
 				});
 				document.getElementById('mcSignOffSubmit').disabled = false;
 				document.getElementById('mcEvidence').addEventListener('change', function () { this.classList.remove('mc-ev-missing'); });

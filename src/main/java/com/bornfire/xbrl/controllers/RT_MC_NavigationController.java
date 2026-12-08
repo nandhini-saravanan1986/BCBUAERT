@@ -156,6 +156,9 @@ public class RT_MC_NavigationController {
 	@Autowired
 	RT_MC_ALLOCATIONS_REPO rtMcAllocationsRepo;
 
+	@Autowired
+	RT_MC_SPECIAL_ALLOCATIONS_REPO rtMcSpecialAllocationsRepo;
+
 	@InitBinder
 	public void initBinder(WebDataBinder binder) {
 		SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
@@ -165,7 +168,7 @@ public class RT_MC_NavigationController {
 
 	@RequestMapping(value = "RT_MC_Reports", method = RequestMethod.GET)
 	public String RT_MC_Reports(@RequestParam(required = false) String formmode,@RequestParam(required = false) String reportDate,
-			@RequestParam(required = false) String branch, @RequestParam(required = false) String deptvalid,@RequestParam(required = false) String dept,@RequestParam(required = false) String mgrsummary,@RequestParam(required = false) String timeperiod, Model md,
+			@RequestParam(required = false) String branch, @RequestParam(required = false) String deptvalid,@RequestParam(required = false) String specialvalid,@RequestParam(required = false) String dept,@RequestParam(required = false) String mgrsummary,@RequestParam(required = false) String timeperiod, Model md,
 			HttpServletRequest req) {
 
 		String BRANCHCODE = (String) req.getSession().getAttribute("BRANCHCODE");
@@ -177,6 +180,10 @@ public class RT_MC_NavigationController {
 		if (deptvalid == null) {
 			deptvalid = "NO";
 		}
+		if (specialvalid == null) {
+			specialvalid = "NO";
+		}
+		md.addAttribute("SPECIALALLOCATION", specialvalid);
 		if (mgrsummary == null) {
 			mgrsummary = "NO";
 		}
@@ -214,6 +221,15 @@ public class RT_MC_NavigationController {
 		}
 		md.addAttribute("md", deptOptions);
 		md.addAttribute("funcList", funcOptions);
+		List<RT_MC_SPECIAL_ALLOCATIONS_ENTITY> specialAllocList = Collections.emptyList();
+		try {
+			if (formmode != null && !formmode.trim().isEmpty()) {
+				specialAllocList = rtMcSpecialAllocationsRepo.findByFormMode(formmode.trim());
+			}
+		} catch (Exception e) {
+			logger.warn("Could not load special allocations from RT_MC_SPECIAL_ALLOCATIONS: {}", e.getMessage());
+		}
+		md.addAttribute("specialAllocList", specialAllocList);
 		System.out.println("branch : " + branch);
 		
 		if (reportDate == null || reportDate.isEmpty()) {
@@ -2727,6 +2743,135 @@ public class RT_MC_NavigationController {
 			return total > 0 && total == (Integer) progress.get("done");
 		}
 
+		/** false = count only the columns that name the department; true = also the columns marked "all". */
+		private static final boolean MCSO_INCLUDE_ALL_COLUMNS = true;
+
+		/**
+		 * Read live from the DEPT row of every table (nothing is hard-coded): for each form mode, the cell columns that
+		 * belong to the department. New columns or new department assignments are picked up automatically.
+		 */
+		private static final long MCSO_CACHE_MS = 60_000L;   // department assignments rarely change; 60 s keeps it dynamic
+		private final Map<String, Object[]> mcsoCellCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+		/** Cached for 60 seconds so the popup, the status check and the submit do not each scan every table. */
+		@SuppressWarnings("unchecked")
+		private Map<String, Set<String>> mcsoDeptCells(String dept) {
+			String key = dept.trim().toUpperCase();
+			Object[] hit = mcsoCellCache.get(key);
+			if (hit != null && System.currentTimeMillis() - (Long) hit[0] < MCSO_CACHE_MS) {
+				return (Map<String, Set<String>>) hit[1];
+			}
+			Map<String, Set<String>> fresh = mcsoDeptCellsLoad(dept);
+			mcsoCellCache.put(key, new Object[] { System.currentTimeMillis(), fresh });
+			return fresh;
+		}
+
+		private Map<String, Set<String>> mcsoDeptCellsLoad(String dept) {
+			Map<String, Set<String>> out = new LinkedHashMap<>();
+			for (String fm : MCSO_FORM_MODES) {
+				Set<String> cells = new LinkedHashSet<>();
+				Set<String> dbTables = new LinkedHashSet<>();
+				dbTables.add(rT_MC_TABLE_Service.getMainTableName(fm, "R7_X"));
+				dbTables.add(rT_MC_TABLE_Service.getMainTableName(fm, "R99_X"));
+				for (String t : dbTables) {
+					if (t == null || t.trim().isEmpty()) continue;
+					List<Map<String, Object>> rows;
+					try {
+						rows = jdbcTemplate.queryForList("SELECT * FROM " + t + " WHERE BRANCH_CODE = 'DEPT'");
+					} catch (Exception ex) {
+						continue;
+					}
+					if (rows.isEmpty()) continue;
+					for (Map.Entry<String, Object> c : rows.get(0).entrySet()) {
+						String col = c.getKey().toUpperCase();
+						if (!col.matches("R\\d+_.*") || c.getValue() == null) continue;
+						if (col.endsWith("_BANK") || col.endsWith("_PRODUCT") || col.endsWith("_EMP_TYPE")
+								|| col.endsWith("_SR_NO") || col.endsWith("_ASES_CLASS")) continue;
+						for (String d : c.getValue().toString().split(",")) {
+							String x = d.trim();
+							if (x.isEmpty()) continue;
+							boolean isAll = "all".equalsIgnoreCase(x);
+							if (x.equalsIgnoreCase(dept.trim()) || (isAll && MCSO_INCLUDE_ALL_COLUMNS)) {
+								cells.add(col);
+								break;
+							}
+						}
+					}
+				}
+				out.put(fm, cells);
+			}
+			return out;
+		}
+
+		/** Data points = number of columns the department has in all the tables together. */
+		private int mcsoDeptDataPoints(String dept) {
+			int n = 0;
+			for (Set<String> cells : mcsoDeptCells(dept).values()) {
+				// a cell name is R<row>_<column>; count each column once per table, not once per row
+				Set<String> columns = new LinkedHashSet<>();
+				for (String c : cells) columns.add(c.replaceFirst("^R\\d+_", ""));
+				n += columns.size();
+			}
+			return n;
+		}
+
+		/** Verify progress of the department over every table (same rules as the old per-table check). */
+		@SuppressWarnings("unchecked")
+		private Map<String, Object> mcsoAllTablesProgress(String dept, String reportDateStr, String timeperiod) {
+			int done = 0, total = 0;
+			List<String> missing = new ArrayList<>();
+			for (Map.Entry<String, Set<String>> e : mcsoDeptCells(dept).entrySet()) {
+				if (e.getValue().isEmpty()) continue;
+				Map<String, Object> p = mcsoCellProgress(e.getKey(), reportDateStr, timeperiod, new ArrayList<>(e.getValue()));
+				total += (Integer) p.get("total");
+				done += (Integer) p.get("done");
+				for (String m : (List<String>) p.get("missing")) {
+					if (missing.size() < 15) missing.add(e.getKey() + ":" + m);
+				}
+			}
+			Map<String, Object> m = new LinkedHashMap<>();
+			m.put("total", total);
+			m.put("done", done);
+			m.put("missing", missing);
+			return m;
+		}
+
+		/** Newest data entry (any maker, including ADM-M) of the department over all the tables. */
+		private MC_Service_audit_entity mcsoLastMakerAcrossTables(String dept, String reportDateStr, String timeperiod) {
+			MC_Service_audit_entity best = null;
+			for (Map.Entry<String, Set<String>> e : mcsoDeptCells(dept).entrySet()) {
+				if (e.getValue().isEmpty()) continue;
+				String screen = rT_MC_TABLE_Service.screenName(e.getKey());
+				MC_Service_audit_entity a = mcsoLastMakerEntry(e.getKey(), reportDateStr, timeperiod, screen,
+						new ArrayList<>(e.getValue()));
+				if (a != null && a.getEntry_time() != null
+						&& (best == null || a.getEntry_time().after(best.getEntry_time()))) {
+					best = a;
+				}
+			}
+			return best;
+		}
+
+		private volatile Object[] mcsoDeptListCache;   // { loadedAtMillis, List<String[]> }
+
+		/** S.No of the department in the department list (list cached 60 s; MCSO_DEPARTMENTS scans every table on each walk). */
+		@SuppressWarnings("unchecked")
+		private int mcsoDeptSno(String dept) {
+			Object[] c = mcsoDeptListCache;
+			if (c == null || System.currentTimeMillis() - (Long) c[0] >= MCSO_CACHE_MS) {
+				List<String[]> list = new ArrayList<>();
+				for (String[] d : MCSO_DEPARTMENTS) list.add(d);
+				c = new Object[] { System.currentTimeMillis(), list };
+				mcsoDeptListCache = c;
+			}
+			int i = 0;
+			for (String[] d : (List<String[]>) c[1]) {
+				i++;
+				if (d[0].trim().equalsIgnoreCase(dept.trim())) return i;
+			}
+			return 1;
+		}
+
 		// -------------------------------------------------------------- endpoints
 
 		/** Should the Sign Off button be shown? Body: formMode, reportDate (dd-MM-yyyy), timeperiod, cells[]. */
@@ -2748,8 +2893,7 @@ public class RT_MC_NavigationController {
 					out.put("reason", "the user's department on the user profile does not match the department list");
 					return ResponseEntity.ok(out);
 				}
-				Map<String, Object> progress = mcsoCellProgress(formMode.trim().toLowerCase(), reportDateStr, timeperiod,
-						(List<String>) p.get("cells"));
+					Map<String, Object> progress = mcsoAllTablesProgress(dept, reportDateStr, timeperiod);
 				out.put("show", mcsoAllDone(progress));
 				out.putAll(progress);
 			} catch (Exception e) {
@@ -2772,25 +2916,20 @@ public class RT_MC_NavigationController {
 				}
 				String timeperiod = timeperiodIn.trim().toUpperCase();
 				Date reportDate = new SimpleDateFormat("dd-MM-yyyy").parse(reportDateStr);
-				String screen = rT_MC_TABLE_Service.screenName(MCSO_FORM_MODES[idx]);
-
-				// last data entry (any maker, including ADM-M) in this department's column(s) of this table
-				String makerName = "", makerId = "", makerDateTime = "";
-				List<String> pageCells = (cellsCsv == null || cellsCsv.trim().isEmpty()) ? new ArrayList<String>()
-						: Arrays.asList(cellsCsv.split(","));
-				MC_Service_audit_entity last = mcsoLastMakerEntry(MCSO_FORM_MODES[idx], reportDateStr, timeperiod, screen,
-						pageCells);
-				if (last != null) {
-					makerName = mcsoNz(last.getEntry_user_name());
-					makerId = mcsoNz(last.getEntry_user());
-					makerDateTime = mcsoFmt(last.getEntry_time());
-				}
+					// last data entry (any maker, including ADM-M) across ALL tables in this department's columns
+					String makerName = "", makerId = "", makerDateTime = "";
+					MC_Service_audit_entity last = mcsoLastMakerAcrossTables(dept, reportDateStr, timeperiod);
+					if (last != null) {
+						makerName = mcsoNz(last.getEntry_user_name());
+						makerId = mcsoNz(last.getEntry_user());
+						makerDateTime = mcsoFmt(last.getEntry_time());
+					}
 
 				Date now = new Date();
 				Map<String, Object> r = new LinkedHashMap<>();
 				r.put("sno", 1);
 				r.put("department", dept);
-				r.put("dataPoints", "");
+					r.put("dataPoints", mcsoDeptDataPoints(dept));
 				r.put("makerName", makerName);
 				r.put("makerId", makerId);
 				r.put("makerDateTime", makerDateTime);
@@ -2802,7 +2941,7 @@ public class RT_MC_NavigationController {
 				rows.add(r);
 
 				Map<String, Object> out = new LinkedHashMap<>();
-				out.put("tableName", MCSO_TABLE_NAMES[idx]);
+					out.put("department", dept);
 				out.put("periodLabel", mcsoPeriodLabel(reportDate, timeperiod));
 				out.put("now", mcsoFmt(now));
 				out.put("rows", rows);
@@ -2838,7 +2977,7 @@ public class RT_MC_NavigationController {
 				List<String> cells = (List<String>) p.get("cells");
 
 				// re-check on the server: the button state in the browser is not trusted
-				if (!mcsoAllDone(mcsoCellProgress(formMode, reportDateStr, timeperiod, cells))) {
+					if (!mcsoAllDone(mcsoAllTablesProgress(dept, reportDateStr, timeperiod))) {
 					return ResponseEntity.status(HttpStatus.CONFLICT).build();
 				}
 
@@ -2849,31 +2988,31 @@ public class RT_MC_NavigationController {
 				}
 				String evidence = evRaw.toUpperCase();
 
-				String screen = rT_MC_TABLE_Service.screenName(formMode);
 				Date now = mcsoSec(new Date());                            // time only up to the second (no .326000000)
 				String checkerName = mcSignOffRepo.findUserNameByUserId(user);
 
-				// last data entry (any maker, including ADM-M) in this department's column(s) of this table
-				String makerName = null, makerId = null;
-				Date makerTime = null;
-				MC_Service_audit_entity last = mcsoLastMakerEntry(formMode, reportDateStr, timeperiod, screen, cells);
-				if (last != null) {
-					makerName = last.getEntry_user_name();
-					makerId = last.getEntry_user();
-					makerTime = mcsoSec(last.getEntry_time());
-				}
+					// last data entry (any maker, including ADM-M) across ALL tables in this department's columns
+					String makerName = null, makerId = null;
+					Date makerTime = null;
+					MC_Service_audit_entity last = mcsoLastMakerAcrossTables(dept, reportDateStr, timeperiod);
+					if (last != null) {
+						makerName = last.getEntry_user_name();
+						makerId = last.getEntry_user();
+						makerTime = mcsoSec(last.getEntry_time());
+					}
+					int dataPoints = mcsoDeptDataPoints(dept);
 
 				// every click on Submit adds a NEW row; earlier sign-off rows of this department are kept as they are
 				RT_MC_DEPARTMENT_SIGNOFF_ENTITY e = new RT_MC_DEPARTMENT_SIGNOFF_ENTITY();
 				e.setId(mcSignOffRepo.findMaxId().add(BigDecimal.ONE));
-				e.setFormMode(formMode);
+					e.setFormMode("ALL");                                          // single sign-off for all the tables
 				e.setReportDate(reportDate);
 				e.setTimeperiod(timeperiod);
 				e.setDelFlg("N");
-				int snoPos = mcsoDepartmentsFor(idx).indexOf(dept);
-				e.setSno(snoPos < 0 ? 1 : snoPos + 1);
+					e.setSno(mcsoDeptSno(dept));
 				e.setDepartment(dept);
-				e.setTablesName(MCSO_TABLE_NAMES[idx]);
+					e.setTablesName("ALL TABLES");                                   // one sign-off for all the tables
+					e.setDataPoints(dataPoints);
 				e.setMakerName(makerName);
 				e.setMakerDatetime(makerTime);
 				e.setEntryUser(makerId != null ? makerId : user);          // data-entry maker id
@@ -2889,7 +3028,7 @@ public class RT_MC_NavigationController {
 
 				McSoPdfRow r = new McSoPdfRow();
 				r.department = dept;
-				r.dataPoints = "";
+				r.dataPoints = String.valueOf(dataPoints);
 				r.maker = mcsoNameNlId(makerName, makerId);
 				r.makerDateTime = mcsoFmt(makerTime);
 				r.checker = mcsoNameNlId(checkerName, user);
@@ -2900,11 +3039,11 @@ public class RT_MC_NavigationController {
 				List<McSoPdfRow> pdfRows = new ArrayList<>();
 				pdfRows.add(r);
 
-				byte[] pdf = mcsoBuildPdf(MCSO_TABLE_NAMES[idx], mcsoPeriodLabel(reportDate, timeperiod), true, pdfRows);
+				byte[] pdf = mcsoBuildPdf(dept, mcsoPeriodLabel(reportDate, timeperiod), true, pdfRows);
 
 				HttpHeaders headers = new HttpHeaders();
 				headers.add("Content-Type", "application/pdf");
-				headers.add("Content-Disposition", "attachment; filename=\"SignOff_" + formMode + "_"
+				headers.add("Content-Disposition", "attachment; filename=\"DeptSignOff_"
 						+ dept.replaceAll("[^A-Za-z0-9]+", "_") + "_" + reportDateStr + "_" + timeperiod + ".pdf\"");
 				return ResponseEntity.ok().headers(headers).body(pdf);
 			} catch (Exception ex) {
@@ -2940,7 +3079,7 @@ public class RT_MC_NavigationController {
 			com.lowagie.text.pdf.PdfWriter.getInstance(doc, out);
 			doc.open();
 
-			com.lowagie.text.Paragraph title = new com.lowagie.text.Paragraph("Table: " + mcsoNz(tableName), mcsoPdfFont(12, com.lowagie.text.Font.BOLD));
+			com.lowagie.text.Paragraph title = new com.lowagie.text.Paragraph("Department: " + mcsoNz(tableName), mcsoPdfFont(12, com.lowagie.text.Font.BOLD));
 			title.setSpacingAfter(2);
 			doc.add(title);
 			com.lowagie.text.Paragraph period = new com.lowagie.text.Paragraph(mcsoNz(periodLabel), mcsoPdfFont(10, com.lowagie.text.Font.NORMAL));
@@ -2951,8 +3090,8 @@ public class RT_MC_NavigationController {
 			float[] widths;
 			if (withChecker) {
 				headings = new String[] { "S.No.", "Department", "Data points", "Maker", "Maker date and time", "Checker",
-						"Checker date and time", "Department Head", "Department Head date and time", "Evidence uploaded" };
-				widths = new float[] { 5, 12, 8, 10, 11, 10, 11, 10, 11, 8 };
+						"Checker date and time", "Department Head Name / Date & Time", "Evidence uploaded" };
+				widths = new float[] { 5, 12, 8, 12, 12, 12, 12, 16, 11 };
 			} else {
 				headings = new String[] { "S.No.", "Department", "Data points", "Maker", "Maker date and time",
 						"Department Head", "Department Head date and time", "Evidence uploaded" };
@@ -2982,8 +3121,13 @@ public class RT_MC_NavigationController {
 					table.addCell(mcsoPdfCell(r.checker));
 					table.addCell(mcsoPdfCell(r.checkerDateTime));
 				}
-				table.addCell(mcsoPdfCell(r.deptHead));
-				table.addCell(mcsoPdfCell(r.deptHeadDateTime));
+				if (withChecker) {
+					// one combined cell: Department Head name (id) and its date and time; blank when the checker is not the head
+					table.addCell(mcsoPdfCell(mcsoNz(r.deptHead).isEmpty() ? "" : r.deptHead + "\n" + mcsoNz(r.deptHeadDateTime)));
+				} else {
+					table.addCell(mcsoPdfCell(r.deptHead));
+					table.addCell(mcsoPdfCell(r.deptHeadDateTime));
+				}
 				table.addCell(mcsoPdfCell(r.evidence));
 			}
 
@@ -3002,5 +3146,93 @@ public class RT_MC_NavigationController {
 
 		private static String mcsoNz(String s) {
 			return s == null ? "" : s;
+		}
+
+		@GetMapping("/getSpecialAllocations")
+		@ResponseBody
+		public ResponseEntity<List<RT_MC_SPECIAL_ALLOCATIONS_ENTITY>> getSpecialAllocations(
+				@RequestParam("formMode") String formMode) {
+			try {
+				if (formMode == null || formMode.trim().isEmpty()) {
+					return ResponseEntity.ok(Collections.emptyList());
+				}
+				return ResponseEntity.ok(rtMcSpecialAllocationsRepo.findByFormMode(formMode.trim()));
+			} catch (Exception e) {
+				logger.warn("Error fetching special allocations for {}: {}", formMode, e.getMessage());
+				return ResponseEntity.ok(Collections.emptyList());
+			}
+		}
+
+		@PostMapping("/saveSpecialAllocations")
+		@ResponseBody
+		public ResponseEntity<String> saveSpecialAllocations(
+				@RequestBody List<Map<String, String>> rules,
+				HttpServletRequest req) {
+			try {
+				if (rules == null || rules.isEmpty()) {
+					return ResponseEntity.ok("No rules to save");
+				}
+				String userId = (String) req.getSession().getAttribute("USERID");
+				if (userId == null) {
+					userId = "SYSTEM";
+				}
+				Date now = new Date();
+				List<RT_MC_SPECIAL_ALLOCATIONS_ENTITY> toSave = new ArrayList<>();
+
+				for (Map<String, String> item : rules) {
+					String formMode = item.get("formMode");
+					String targetType = item.get("targetType");
+					String targetKey = item.get("targetKey");
+					if (formMode == null || targetType == null || targetKey == null
+							|| formMode.trim().isEmpty() || targetType.trim().isEmpty() || targetKey.trim().isEmpty()) {
+						continue;
+					}
+					formMode = formMode.trim();
+					targetType = targetType.trim().toUpperCase();
+					targetKey = targetKey.trim().toUpperCase();
+
+					String ruleId = formMode + "_" + targetType + "_" + targetKey;
+					RT_MC_SPECIAL_ALLOCATIONS_ENTITY entity = rtMcSpecialAllocationsRepo
+							.findByFormModeAndTargetTypeAndTargetKey(formMode, targetType, targetKey);
+					if (entity == null) {
+						entity = new RT_MC_SPECIAL_ALLOCATIONS_ENTITY();
+						entity.setRuleId(ruleId);
+						entity.setFormMode(formMode);
+						entity.setTargetType(targetType);
+						entity.setTargetKey(targetKey);
+						entity.setEntryUser(userId);
+						entity.setEntryTime(now);
+					} else {
+						entity.setModifyUser(userId);
+						entity.setModifyTime(now);
+					}
+
+					String allocMode = item.get("allocMode");
+					entity.setAllocMode((allocMode != null && !allocMode.trim().isEmpty()) ? allocMode.trim().toUpperCase() : "BOTH");
+
+					String popupEnabled = item.get("popupEnabled");
+					entity.setPopupEnabled("Y".equalsIgnoreCase(popupEnabled) ? "Y" : "N");
+
+					String popupType = item.get("popupType");
+					entity.setPopupType((popupType != null && !popupType.trim().isEmpty()) ? popupType.trim().toUpperCase() : "CUSTOM");
+
+					String popupTitle = item.get("popupTitle");
+					entity.setPopupTitle((popupTitle != null && !popupTitle.trim().isEmpty()) ? popupTitle.trim() : "Field Instruction");
+
+					String popupMessage = item.get("popupMessage");
+					entity.setPopupMessage(popupMessage != null ? popupMessage.trim() : "");
+
+					toSave.add(entity);
+				}
+
+				if (!toSave.isEmpty()) {
+					rtMcSpecialAllocationsRepo.saveAll(toSave);
+				}
+				return ResponseEntity.ok("Special allocations saved successfully");
+			} catch (Exception e) {
+				logger.error("Error saving special allocations", e);
+				return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+						.body("Error saving special allocations: " + e.getMessage());
+			}
 		}
 }
