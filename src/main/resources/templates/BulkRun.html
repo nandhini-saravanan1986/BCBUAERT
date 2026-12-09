@@ -1133,25 +1133,79 @@ ul.tree-root ul {
         document.querySelectorAll('.row-checkbox:not(:disabled)').forEach(cb => cb.checked = source.checked);
     }
 
+    // WHAT: Fetches validation tree from server for one S.No
+    // WHY:  Each record must be validated before execution
+    // HOW:  Calls /dashboardvalidation/{sno}, parses JSON, renders tree in table cell
     async function fetchValidationTree(sno) {
-        const cell = document.getElementById(`tree-cell-${sno}`);
-        const tr = document.getElementById(`row-${sno}`);
+        var cell = document.getElementById('tree-cell-' + sno);
+        var tr = document.getElementById('row-' + sno);
         tr.classList.add('active-fetch');
-        cell.innerHTML = `<span class="text-status text-pending"><i class="fa fa-spinner fa-spin mr-1"></i> Fetching...</span>`;
+        cell.innerHTML = '<span class="text-status text-pending"><i class="fa fa-spinner fa-spin mr-1"></i> Fetching...</span>';
 
         try {
-            const backendDate = getFormattedBackendDate();
-            const response = await fetch(`./dashboardvalidation/${sno}?date=${encodeURIComponent(backendDate)}`);
-            const treeData = await response.json();
-            
+            var backendDate = getFormattedBackendDate();
+            var response = await fetch('./dashboardvalidation/' + sno + '?date=' + encodeURIComponent(backendDate));
+
+            // Read as text first so we can check for empty/null before parsing
+            var responseText = await response.text();
+
+            // Empty or null response - DB function returned nothing
+            if (!responseText || responseText.trim() === '' || responseText.trim() === 'null') {
+                cell.innerHTML = '<span class="text-status text-invalid">'
+                    + '<i class="fa fa-exclamation-triangle mr-1"></i> '
+                    + 'No validation data returned for S.No ' + sno + '. Check if validation rules are configured.'
+                    + '</span>';
+                tr.classList.remove('active-fetch');
+                return;
+            }
+
+            // Try parsing as JSON - server might have returned HTML error page
+            var treeData;
+            try {
+                treeData = JSON.parse(responseText);
+            } catch (parseError) {
+                cell.innerHTML = '<span class="text-status text-invalid">'
+                    + '<i class="fa fa-times-circle mr-1"></i> '
+                    + 'Server returned invalid data (not JSON). Check server logs.'
+                    + '</span>';
+                tr.classList.remove('active-fetch');
+                return;
+            }
+
+            // Check if JSON has required fields - prevents "undefined" in UI
+            if (!treeData || typeof treeData.nodeName === 'undefined') {
+                cell.innerHTML = '<span class="text-status text-invalid">'
+                    + '<i class="fa fa-exclamation-triangle mr-1"></i> '
+                    + 'Validation data is incomplete for S.No ' + sno + '. '
+                    + 'The server returned: ' + responseText.substring(0, 100)
+                    + '</span>';
+                tr.classList.remove('active-fetch');
+                return;
+            }
+
+            // Server returned 500 but with valid JSON error body - render it as error tree
+            if (!response.ok) {
+                treeStates[sno] = treeData;
+                cell.innerHTML = '<ul class="tree-root"></ul>';
+                renderTree(treeData, cell.querySelector('.tree-root'), sno);
+                tr.classList.remove('active-fetch');
+                return;
+            }
+
+            // All good - save tree data, render it, and check if row is ready for execution
             treeStates[sno] = treeData;
             cell.innerHTML = '<ul class="tree-root"></ul>';
             renderTree(treeData, cell.querySelector('.tree-root'), sno);
-            
             evaluateRowReadiness(sno, treeData);
+
         } catch (error) {
-            cell.innerHTML = `<span class="text-status text-invalid"><i class="fa fa-times-circle mr-1"></i> Connection Error</span>`;
+            // Network error - server unreachable
+            cell.innerHTML = '<span class="text-status text-invalid">'
+                + '<i class="fa fa-times-circle mr-1"></i> '
+                + 'Connection failed: ' + error.message
+                + '</span>';
         }
+
         tr.classList.remove('active-fetch');
     }
 
@@ -1163,10 +1217,18 @@ ul.tree-root ul {
         }
     }
 
-    function renderTree(node, container, sno, seenIds = new Set()) {
+    // WHAT: Recursively draws each node of the validation/execution tree
+    // WHY:  Shows the user which prerequisites passed/failed for each record
+    // HOW:  Creates <li> elements for each node, calls itself for children
+    function renderTree(node, container, sno, seenIds) {
+        if (!seenIds) { seenIds = new Set(); }
+
+        // Skip null nodes to prevent crash from bad DB data
+        if (!node) { return; }
+
         if (node.isHidden === 'true' || node.isHidden === true) return;
 
-        const li = document.createElement('li');
+        var li = document.createElement('li');
         li.className = 'tree-node';
 
         if (node.nodeName === 'OR') {

@@ -1665,12 +1665,49 @@ public class MIS_Rest_Controller {
 	    return response;
 	}
 
+	// WHAT: Returns validation tree JSON for a given S.No and date
+	// WHY:  Bulk Run page needs to check prerequisites before execution
+	// HOW:  Calls GET_DYNAMIC_VALIDATION_TREE Oracle function, handles null and exceptions
 	@GetMapping(value = "/dashboardvalidation/{sno}", produces = MediaType.APPLICATION_JSON_VALUE)
 	public ResponseEntity<String> getValidationTree(@PathVariable("sno") String sno,
 			@RequestParam("date") String date) {
-		String sql = "SELECT GET_DYNAMIC_VALIDATION_TREE(?,?) FROM DUAL";
-		String jsonTree = jdbcTemplate.queryForObject(sql, String.class, sno, date);
-		return ResponseEntity.ok(jsonTree);
+
+		try {
+			String sql = "SELECT GET_DYNAMIC_VALIDATION_TREE(?,?) FROM DUAL";
+			String jsonTree = jdbcTemplate.queryForObject(sql, String.class, sno, date);
+
+			// If DB function returned NULL, send a proper error JSON instead of empty body
+			if (jsonTree == null || jsonTree.trim().isEmpty()) {
+				String emptyJson = "{\"nodeId\":\"EMPTY\", \"nodeName\":\"No Validation Data\", "
+						+ "\"status\":\"invalid\", "
+						+ "\"message\":\"No validation rules found for S.No " + sno + " on date " + date + ". "
+						+ "Please check if the data is configured.\", "
+						+ "\"children\":[]}";
+				return ResponseEntity.ok(emptyJson);
+			}
+
+			return ResponseEntity.ok(jsonTree);
+
+		} catch (Exception e) {
+			e.printStackTrace();
+
+			// Dig out the root cause so the user sees the real error
+			Throwable rootCause = e;
+			while (rootCause.getCause() != null && rootCause.getCause() != rootCause) {
+				rootCause = rootCause.getCause();
+			}
+			String errorMessage = rootCause.getMessage();
+			if (errorMessage == null) {
+				errorMessage = rootCause.toString();
+			}
+			errorMessage = errorMessage.replace("\"", "'").replace("\n", " ").replace("\r", "");
+
+			String errorJson = "{\"nodeId\":\"ERR\", \"nodeName\":\"Validation Error\", "
+					+ "\"status\":\"invalid\", "
+					+ "\"message\":\"" + errorMessage + "\", "
+					+ "\"children\":[]}";
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorJson);
+		}
 	}
 
 	@PostMapping("/dashboardrunnode")
