@@ -5701,6 +5701,14 @@ System.out.println("sixe==="+excelData.length);
 
 	            resultMsg = rtmidFxDealservice.UploadTrplorTb(file, toDate, username,reportType); //Mid Service used as upload Service treasury details
 
+	            // What: Trigger the ASL money market exposure procedure right after Treasury Placement upload succeeds.
+	            // Why: Uploaded rows in MIS_TREASURY_PLACEMENT must be processed into money market exposure for that report date.
+	            // How: Only for TR_PLC, pass toDate to the stored procedure helper and append a short status note to resultMsg.
+	            if ("TR_PLC".equals(reportType)) {
+	                runTreasuryPlacementExposureProcedure(toDate);
+	                resultMsg = resultMsg + " Money Market Exposure procedure completed.";
+	            }
+
 	        }else if("TR_INV_DEAL_DUMP".equals(reportType) || "plcdealdump".equals(reportType)) {
 	        	resultMsg =rtinvestmentdealdatadump_service.Uploadinvdump(file, toDate, username,reportType);
 	        }
@@ -5754,6 +5762,44 @@ System.out.println("sixe==="+excelData.length);
 	            uploadMonitorService.completeFailure(uploadId, UploadMessageHelper.userFriendlyError(e));
 	        }
 	        return ResponseEntity.badRequest().body(UploadMessageHelper.userFriendlyError(e));
+	    }
+	}
+
+	/**
+	 * Runs RT_ASL_MONEY_MARKET_EXPOSURE_PROCEDURE for the given report date after Treasury Placement upload.
+	 */
+	// What: Executes the Oracle stored procedure RT_ASL_MONEY_MARKET_EXPOSURE_PROCEDURE for one report date.
+	// Why: Treasury Placement rows uploaded in File Upload must immediately update money market exposure.
+	// How: Format reportDate as dd-MMM-yyyy in uppercase, bind parameter 1 as IN String, and run query.execute().
+	private void runTreasuryPlacementExposureProcedure(Date reportDate) {
+	    if (reportDate == null) {
+	        throw new RuntimeException("Report date is required to run RT_ASL_MONEY_MARKET_EXPOSURE_PROCEDURE.");
+	    }
+
+	    SimpleDateFormat dateFormat = new SimpleDateFormat("dd-MMM-yyyy", Locale.ENGLISH);
+	    String formattedDate = dateFormat.format(reportDate).toUpperCase(Locale.ENGLISH);
+
+	    try {
+	        logger.info("Running RT_ASL_MONEY_MARKET_EXPOSURE_PROCEDURE for report date: {}", formattedDate);
+	        StoredProcedureQuery query = entityManager
+	                .createStoredProcedureQuery("RT_ASL_MONEY_MARKET_EXPOSURE_PROCEDURE");
+	        query.registerStoredProcedureParameter(1, String.class, ParameterMode.IN);
+	        query.setParameter(1, formattedDate);
+	        query.execute();
+	        logger.info("Finished RT_ASL_MONEY_MARKET_EXPOSURE_PROCEDURE for report date: {}", formattedDate);
+	    } catch (Exception ex) {
+	        String errorReason = ex.getMessage();
+	        Throwable current = ex;
+	        while (current != null) {
+	            if (current instanceof SQLException && current.getMessage() != null) {
+	                errorReason = current.getMessage();
+	                break;
+	            }
+	            current = current.getCause();
+	        }
+	        logger.error("Failed RT_ASL_MONEY_MARKET_EXPOSURE_PROCEDURE for {}: {}", formattedDate, errorReason, ex);
+	        throw new RuntimeException("Treasury Placement uploaded, but RT_ASL_MONEY_MARKET_EXPOSURE_PROCEDURE failed for "
+	                + formattedDate + ": " + errorReason);
 	    }
 	}
 
