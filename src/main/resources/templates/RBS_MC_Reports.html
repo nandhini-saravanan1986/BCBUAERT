@@ -997,14 +997,16 @@
 		.role-page-header .d-flex.align-items-center.gap-2 {
 			flex-grow: 1;
 			justify-content: flex-end;
+			flex-wrap: wrap;
+			row-gap: 6px;
 		}
 
 		.role-page-header .float-left {
 			position: absolute !important;
-			top: 215% !important;
+			top: 100% !important;
 			left: 0 !important;
 			width: 100% !important;
-			padding: 0px 20px 0 20px !important;
+			padding: 0px 12px 0 12px !important;
 			display: flex !important;
 			align-items: flex-end !important;
 			/* border-bottom: 3px solid #E66E00 !important;  */
@@ -1023,15 +1025,41 @@
 			color: #E66E00 !important;
 			border: none !important;
 			border-radius: 10px 10px 0 0 !important;
-			padding: 10px 10px !important;
+			padding: 8px clamp(5px, 0.65vw, 11px) !important;
+			font-size: clamp(10.5px, 0.92vw, 13.5px) !important;
 			margin-right: 2px !important;
-			height: 44px !important;
+			height: 40px !important;
 			font-weight: 600 !important;
 			box-shadow: none !important;
 			transform: none !important;
 			z-index: 1;
 			display: flex;
 			align-items: center;
+			white-space: nowrap !important;
+			flex-shrink: 0 !important;
+		}
+
+		@media (max-width: 1380px) {
+			.role-page-header h4 {
+				font-size: 16px !important;
+			}
+			.role-page-header .d-flex.align-items-center.gap-2 .role-btn {
+				font-size: 12px !important;
+				padding: 5px 8px !important;
+			}
+			.role-page-header .float-left .role-btn {
+				font-size: 11px !important;
+				padding: 7px 7px !important;
+				height: 38px !important;
+			}
+		}
+
+		@media (max-width: 1200px) {
+			.role-page-header .float-left .role-btn {
+				font-size: 10.5px !important;
+				padding: 6px 5px !important;
+				height: 36px !important;
+			}
 		}
 
 		.role-page-header .float-left .role-btn:not(.active):hover {
@@ -17775,7 +17803,35 @@
 			else {
 				handleClick(formmode);
 			}
+			syncMcTabsLayout();
 		});
+
+		function syncMcTabsLayout() {
+			const pageHeader = document.getElementById('pageHeader');
+			const tabBar = pageHeader ? pageHeader.querySelector('.float-left') : null;
+			const activePane = document.querySelector('#tabHeader .tab-pane.active') || document.querySelector('#tabHeader .tab-pane');
+			if (!pageHeader || !tabBar || !activePane) return;
+
+			const formEl = activePane.querySelector('form#reportForm') || activePane.querySelector('form') || activePane.querySelector('.text-center.mt-4');
+			if (!formEl) return;
+
+			const tabH = tabBar.offsetHeight || 44;
+			formEl.style.paddingTop = (tabH + 6) + 'px';
+
+			const headerRect = pageHeader.getBoundingClientRect();
+			const formRect = formEl.getBoundingClientRect();
+			const targetTop = Math.max(pageHeader.offsetHeight, (formRect.top - headerRect.top) + 6);
+			tabBar.style.setProperty('top', targetTop + 'px', 'important');
+		}
+
+		window.addEventListener('resize', syncMcTabsLayout);
+		window.addEventListener('load', syncMcTabsLayout);
+		if (window.ResizeObserver) {
+			const hdr = document.getElementById('pageHeader');
+			if (hdr) {
+				new ResizeObserver(syncMcTabsLayout).observe(hdr);
+			}
+		}
 
 		function showResultModal(title, message) {
 			$('#resultModalLabel').text(title);
@@ -18162,7 +18218,9 @@
 		function downloadData() {
 			const ReportDate = /*[[${REPORT_DATE}]]*/ '';
 			const timeperiod = /*[[${timeperiod}]]*/ '';
-			const fileName = "1.Main_RBS_MC_Bank of Baroda_Annual_Data Submission.xlsx";
+			const fileName = (String(timeperiod || '').trim().toUpperCase() === 'YEARLY')
+				? "1.Main_RBS_MC_Bank of Baroda_Annual_Data Submission.xlsx"
+				: "1.Main_RBS_MC_Bank of Baroda_Quarterly_Data Submission.xlsx";
 			const params = new URLSearchParams(window.location.search);
 			let formmode = params.get('formmode');
 			if (formmode === null) {
@@ -18419,7 +18477,9 @@
 				const ReportDate = /*[[${REPORT_DATE}]]*/ '';
 				const timeperiod = /*[[${timeperiod}]]*/ '';
 
-				let fileName = "1.Main_RBS_MC_Bank of Baroda_Annual_Data Submission.xlsx";
+				let fileName = (String(timeperiod || '').trim().toUpperCase() === 'YEARLY')
+					? "1.Main_RBS_MC_Bank of Baroda_Annual_Data Submission.xlsx"
+					: "1.Main_RBS_MC_Bank of Baroda_Quarterly_Data Submission.xlsx";
 				let formmode = new URLSearchParams(window.location.search).get('formmode') || 'bankinformation';
 
 				if (selectedSpecialValues && selectedSpecialValues.trim() !== '') {
@@ -20059,7 +20119,7 @@
 					} else if (totalChildren > 0) {
 						if (navCount > 0) {
 							formattedVal = "Not Available";
-						} else if (naCount > 0 && (naCount + dashCount === totalChildren)) {
+						} else if (naCount > 0) {
 							formattedVal = "Not Applicable";
 						}
 					}
@@ -20068,7 +20128,11 @@
 					if (cellId) {
 						const counterpart = document.querySelector(`#mgrReportTable [name="${cellId}"], #mgrReportTable [id="${cellId}"], #mgrReportTable [data-cellname="${cellId}"]`);
 						if (counterpart && counterpart !== totalInput) {
-							counterpart.value = formattedVal;
+							if (counterpart.tagName === 'INPUT' || counterpart.tagName === 'TEXTAREA') {
+								counterpart.value = formattedVal;
+							} else {
+								counterpart.innerText = formattedVal;
+							}
 						}
 					}
 				}
@@ -23835,7 +23899,7 @@
 				const mgrTable = document.getElementById("mgrReportTable");
 				const toggleBtn = document.getElementById("toggleTableBtn");
 
-				if (deptValidation === 'YES') {
+				if (deptValidation === 'YES' || window.MC_SPECIAL_ALLOC_MODE) {
 					if (toggleBtn) toggleBtn.style.display = 'none';
 					if (regularTable) regularTable.style.display = "block";
 					if (mgrTable) mgrTable.style.display = "none";

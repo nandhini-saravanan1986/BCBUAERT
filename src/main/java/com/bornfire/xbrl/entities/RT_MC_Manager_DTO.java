@@ -95,7 +95,15 @@ public class RT_MC_Manager_DTO {
 	}
 	
 	private String rawOf(Object original, Double parsed) {
-	    if (parsed == null) return " - ";
+	    if (parsed == null) {
+	        if (original != null) {
+	            String s = original.toString().trim();
+	            if (!s.isEmpty() && !"null".equalsIgnoreCase(s)) {
+	                return s;
+	            }
+	        }
+	        return " - ";
+	    }
 	    if (original instanceof String) return ((String) original).trim();
 	    return java.math.BigDecimal.valueOf(parsed).stripTrailingZeros().toPlainString();
 	}

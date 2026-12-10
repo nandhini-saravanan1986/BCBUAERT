@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dept Sign Off Status</title>
+<link rel="stylesheet" th:href="@{/css/bank-theme.css}">
+<link rel="stylesheet" type="text/css" th:href="@{/webjars/font-awesome/5.9.0/css/all.min.css}">
+<style>
+ body{font-family:Arial,sans-serif;margin:0;background:#f6efe8}
+ .bar{background:#ff7a00;color:#fff;padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+ .bar-left{display:flex;align-items:center}
+ .bar h3{margin:0;font-size:20px}
+ .static-back-btn{background:#fff;border:none;color:#ff7b00;font-size:16px;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;margin-right:10px;text-decoration:none;transition:background-color .25s ease,transform .15s ease;cursor:pointer}
+ .static-back-btn:hover{background:#ff7b00;color:#fff;transform:scale(1.08);box-shadow:0 0 0 2px #fff}
+ .static-back-btn:active{transform:scale(.95)}
+ .wrap{padding:6px 18px 18px;overflow-x:auto}
+ #empty{display:none;text-align:center;padding:20px;color:#666}
+
+ /* one section per department */
+ .dh{display:flex;align-items:center;justify-content:space-between;margin:16px 0 6px;padding:8px 12px;
+     border-left:4px solid #ff7a00;background:#fff;border-radius:0 6px 6px 0}
+ .dh b{font-size:16px;color:#333}
+ .dh span{font-size:12px;color:#666}
+ table{border-collapse:collapse;width:100%;min-width:900px;background:#fff}
+ th,td{border:1px solid #ccc;padding:6px 8px;font-size:13px;text-align:left;vertical-align:middle}
+ th{background:#ff7a00;color:#fff;text-align:center}
+
+ /* quarter-end picker (same behaviour as the Reports page) */
+ .picker-wrapper{position:relative;display:inline-block}
+ #dateInput{height:34px;width:230px;padding:0 10px;border:1px solid #ccc;border-radius:6px;cursor:pointer;background:#fff}
+ .dd{display:none;position:absolute;top:40px;right:0;z-index:20;color:#333;width:260px;background:#fff;border:1px solid #ddd;border-radius:8px;padding:12px;box-shadow:0 6px 18px rgba(0,0,0,.15)}
+ .dd.active{display:block}
+ .yn{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-weight:bold;font-size:18px;color:#222}
+ .yn button{border:none;color:#ff7a00;font-weight:bold;background:#f1f1f1;border-radius:6px;width:30px;height:28px;cursor:pointer}
+ .qg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+ .qb,.yb,.cb{border:1px solid #ddd;background:#fff;border-radius:6px;padding:8px;cursor:pointer;width:100%}
+ .qb.active,.yb.active{background:#ff7a00;color:#fff;border-color:#ff7a00}
+ .yb{margin-bottom:8px}
+ .cb{background:#ff7a00;color:#fff;border:none}
+ .cb:disabled{opacity:.5;cursor:not-allowed}
+</style>
+</head>
+<body>
+<div class="bar">
+ <div class="bar-left"><a class="static-back-btn" th:href="@{/MenuLanding}" title="Go Back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="20" y1="12" x2="4" y2="12"/><polyline points="10 6 4 12 10 18"/></svg></a><h3>Department Sign Off Status</h3></div>
+ <div class="picker-wrapper" id="pickerWrapper">
+  <input type="text" id="dateInput" readonly placeholder="Select Quarter End..."
+         th:data-report-date="${REPORT_DATE}" th:data-timeperiod="${timeperiod}">
+  <div class="dd" id="dd">
+   <div class="yn"><button id="prevYear">&lt;</button><span id="yearDisplay"></span><button id="nextYear">&gt;</button></div>
+   <div class="qg">
+    <button class="qb" data-m="2">Mar (Q1)</button><button class="qb" data-m="5">Jun (Q2)</button>
+    <button class="qb" data-m="8">Sep (Q3)</button><button class="qb" data-m="11">Dec (Q4)</button>
+   </div>
+   <button class="yb" id="yearlyBtn">Yearly (Dec 31)</button>
+   <button class="cb" id="confirmBtn" disabled>Confirm</button>
+  </div>
+ </div>
+</div>
+
+
+<div class="wrap">
+ <div id="out"></div>
+ <div id="empty">No department has signed off for this period.</div>
+</div>
+
+<script>
+var MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function pad(n){return String(n).padStart(2,'0');}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function nl(s){return esc(s).replace(' (','<br>(');}
+
+var dateInput=document.getElementById('dateInput'), dd=document.getElementById('dd'),
+    yd=document.getElementById('yearDisplay'), cb=document.getElementById('confirmBtn'),
+    yb=document.getElementById('yearlyBtn'), qbs=document.querySelectorAll('.qb');
+var year=new Date().getFullYear(), pending=null, rd=null, tp=null;
+var selYear=null, selM=null, selTp=null;      // the period currently shown in the box (confirmed)
+
+function label(date, period){                     // "31-12-2026","QUARTERLY" -> "December 2026 - Q4"
+  var p=date.split('-'), m=parseInt(p[1],10)-1, y=p[2];
+  return period==='YEARLY' ? 'December '+y+' - Yearly' : MN[m]+' '+y+' - Q'+(Math.floor(m/3)+1);
+}
+function clearSel(){qbs.forEach(function(b){b.classList.remove('active');});yb.classList.remove('active');pending=rd=tp=null;cb.disabled=true;}
+
+// re-highlight the confirmed period when its year is on display
+function applyConfirmed(){
+  if(selYear===null||year!==selYear)return;
+  if(selTp==='YEARLY'){yb.click();return;}
+  qbs.forEach(function(b){if(parseInt(b.getAttribute('data-m'),10)===selM)b.click();});
+}
+function setConfirmed(date,period){
+  var p=date.split('-'); selYear=parseInt(p[2],10); selM=parseInt(p[1],10)-1; selTp=period;
+}
+dateInput.addEventListener('click',function(){
+  var opening=!dd.classList.contains('active');
+  dd.classList.toggle('active');
+  if(opening){year=selYear||year; yd.textContent=year; clearSel(); applyConfirmed();}
+});
+document.addEventListener('click',function(e){if(!document.getElementById('pickerWrapper').contains(e.target))dd.classList.remove('active');});
+document.getElementById('prevYear').addEventListener('click',function(){year--;yd.textContent=year;clearSel();applyConfirmed();});
+document.getElementById('nextYear').addEventListener('click',function(){year++;yd.textContent=year;clearSel();applyConfirmed();});
+qbs.forEach(function(b,i){b.addEventListener('click',function(){
+  clearSel();b.classList.add('active');
+  var m=parseInt(b.getAttribute('data-m'),10), last=new Date(year,m+1,0).getDate();
+  pending=MN[m]+' '+year+' - Q'+(i+1); tp='QUARTERLY'; rd=pad(last)+'-'+pad(m+1)+'-'+year; cb.disabled=false;});});
+yb.addEventListener('click',function(){clearSel();yb.classList.add('active');
+  pending='December '+year+' - Yearly'; tp='YEARLY'; rd='31-12-'+year; cb.disabled=false;});
+cb.addEventListener('click',function(){
+  if(!rd||!tp)return;
+  dateInput.value=pending; setConfirmed(rd,tp); dd.classList.remove('active'); loadList(rd,tp);
+});
+
+function loadList(reportDate,timeperiod){
+  fetch('./deptsignoff/list?reportDate='+encodeURIComponent(reportDate)+'&timeperiod='+encodeURIComponent(timeperiod))
+    .then(function(r){return r.json();}).then(render);
+}
+
+/* group the rows by department: a heading, then that department's own table */
+function render(rows){
+  var groups={}, order=[];
+  rows.forEach(function(r){
+    if(!groups[r.department]){groups[r.department]=[];order.push(r.department);}
+    groups[r.department].push(r);
+  });
+
+  var h='';
+  order.forEach(function(dept){
+    var list=groups[dept];
+    h+='<div class="dh"><b>'+esc(dept)+'</b><span>'+list.length+(list.length===1?' sign-off':' sign-offs')+'</span></div>';
+    h+='<table><thead><tr><th>S.No</th><th>Data Points</th><th>Maker</th><th>Maker Date and Time</th>'
+     +'<th>Checker</th><th>Checker Date and Time</th><th>Department Head<br>Name &amp; Date and Time</th>'
+     +'<th>Evidence Uploaded</th></tr></thead><tbody>';
+    list.forEach(function(r,i){
+      h+='<tr><td style="text-align:center">'+(i+1)+'</td>'
+       +'<td style="text-align:center">'+esc(r.dataPoints)+'</td>'
+       +'<td>'+nl(r.maker)+'</td><td>'+esc(r.makerDateTime)+'</td>'
+       +'<td>'+nl(r.checker)+'</td><td>'+esc(r.checkerDateTime)+'</td>'
+       +'<td>'+(r.deptHead?nl(r.deptHead)+'<br>'+esc(r.deptHeadDateTime):'')+'</td>'
+       +'<td style="text-align:center">'+esc(r.evidence)+'</td></tr>';
+    });
+    h+='</tbody></table>';
+  });
+
+  document.getElementById('out').innerHTML=h;
+  document.getElementById('empty').style.display=rows.length?'none':'block';
+}
+
+// first load = the CURRENT quarter (the controller's latest-report period is not used as the default)
+var now=new Date(), qm=Math.floor(now.getMonth()/3)*3+2;
+var d0=pad(new Date(now.getFullYear(),qm+1,0).getDate())+'-'+pad(qm+1)+'-'+now.getFullYear(), t0='QUARTERLY';
+year=parseInt(d0.split('-')[2],10)||year;
+dateInput.value=label(d0,t0);
+setConfirmed(d0,t0);
+yd.textContent=year;
+loadList(d0,t0);
+</script>
+</body>
+</html>

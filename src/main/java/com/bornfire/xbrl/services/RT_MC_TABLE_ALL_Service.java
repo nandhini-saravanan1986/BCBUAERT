@@ -124,7 +124,10 @@ public class RT_MC_TABLE_ALL_Service {
 			return fileData;
 		}
 		String templateDir = env.getProperty("output.exportpathtemp");
-		Path templatePath = Paths.get(templateDir, templateFileName);
+		String selectedTemplateFile = ("YEARLY".equalsIgnoreCase(branch) || "DEPT".equalsIgnoreCase(branch))
+				? "1.Main_RBS_MC_Bank of Baroda_Annual_Data Submission.xlsx"
+				: "1.Main_RBS_MC_Bank of Baroda_Quarterly_Data Submission.xlsx";
+		Path templatePath = Paths.get(templateDir, selectedTemplateFile);
 		System.out.println("Report Date : "+reportDate);
 		System.out.println("Branch : "+branch);
 		System.out.println("Consolidated : "+isConsolidated);

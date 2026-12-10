@@ -26,6 +26,7 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -2538,6 +2539,8 @@ public class RT_MC_NavigationController {
 	}
 	@Autowired
 	RT_MC_DEPARTMENT_SIGNOFF_REPO mcSignOffRepo;
+	@Autowired
+	UserProfileRep userProfileRep;
 	private final Iterable<String[]> MCSO_DEPARTMENTS = () -> {
 		Map<String, Set<Integer>> deptTables = new LinkedHashMap<>();
 		String[] formModes = RT_MC_NavigationController.MCSO_FORM_MODES;           // position + 1 = table number
@@ -2591,10 +2594,13 @@ public class RT_MC_NavigationController {
 		private static final String[] MCSO_TABLE_NAMES = { "Bank Information", "Bank Consumers", "Complaints",
 				"Retail Products", "Bank Employee", "Trainings", "Additional Information", "Islamic Banking",
 				"Conduct Culture Assessment" };
-
+         
 		/** Audit actions that mean "a maker entered / changed data". */
 		private static final List<String> MCSO_MAKER_ACTIONS = Arrays.asList("ADD", "MODIFY",
 				"SAVE AND PROCEED TO VERIFY");
+		
+		/** Only entries made by a login with this role count as the maker. */
+		private static final String MCSO_MAKER_ROLE = "USR-M";
 
 		// ---------------------------------------------------------------- helpers
 
@@ -2678,7 +2684,7 @@ public class RT_MC_NavigationController {
 		}
 
 		/**
-		 * Last data entry (ADD / MODIFY / SAVE AND PROCEED TO VERIFY) by ANY maker, including ADM-M, in the column(s)
+		 * Last data entry (ADD / MODIFY / SAVE AND PROCEED TO VERIFY) made by a USR-M login (not ADM-M) in the column(s)
 		 * this checker sees on the table. An audit row's FIELD_HEADER is "<row> - <column header>", so an entry belongs
 		 * to the column when its header ends with that column's header. Returns null when there is no such entry.
 		 */
@@ -2696,13 +2702,26 @@ public class RT_MC_NavigationController {
 				if (h != null && !h.trim().isEmpty()) headers.add(mcsoNorm(h));
 			}
 			if (headers.isEmpty()) return null;
+			Map<String, Boolean> isMaker = new HashMap<>();            // login id -> has the maker role (looked up once)
 			for (MC_Service_audit_entity a : mcSignOffRepo.findMakerEntries(screen, reportDateStr, MCSO_MAKER_ACTIONS)) {
 				String fh = a.getFIELD_HEADER();
 				if (fh == null) continue;
 				String t = mcsoNorm(fh);
+				boolean inColumn = false;
 				for (String h : headers) {
-					if (t.endsWith(h)) return a;          // the list is newest first
+					if (t.endsWith(h)) { inColumn = true; break; }
 				}
+				if (!inColumn) continue;
+				String uid = a.getEntry_user();
+				if (uid == null || uid.trim().isEmpty()) continue;
+				Boolean ok = isMaker.get(uid);
+				if (ok == null) {
+					UserProfile up = userProfileRep.getRole(uid);
+					String role = up == null ? null : up.getRole_id();
+					ok = role != null && MCSO_MAKER_ROLE.equalsIgnoreCase(role.trim());
+					isMaker.put(uid, ok);
+				}
+				if (ok) return a;                       // newest first, so this is the last USR-M entry
 			}
 			return null;
 		}
@@ -2836,6 +2855,25 @@ public class RT_MC_NavigationController {
 			return m;
 		}
 
+		/**
+		 * true = the department has already signed off and nobody has entered or changed data since, so the button stays
+		 * hidden. The sign-off row keeps the time of the last data entry it covered (MAKER_DATETIME); a later entry means
+		 * the data changed. Revoke / re-verify by the checker is not a data entry, so it does not bring the button back.
+		 */
+		private boolean mcsoAlreadySigned(String dept, String reportDateStr, String timeperiod) throws java.text.ParseException {
+			Date rd = new SimpleDateFormat("dd-MM-yyyy").parse(reportDateStr);
+			RT_MC_DEPARTMENT_SIGNOFF_ENTITY last = mcSignOffRepo
+					.findFirstByFormModeAndReportDateAndTimeperiodAndDepartmentIgnoreCaseAndDelFlgOrderByIdDesc(
+							"ALL", rd, timeperiod, dept.trim(), "N");
+			if (last == null) return false;                                   // never signed off
+			MC_Service_audit_entity entry = mcsoLastMakerAcrossTables(dept, reportDateStr, timeperiod);
+			Date nowEntry = entry == null ? null : mcsoSec(entry.getEntry_time());
+			Date signedEntry = last.getMakerDatetime();
+			if (nowEntry == null) return true;                                // no data entry at all: nothing changed
+			if (signedEntry == null) return false;                            // signed with no entry on record, data exists now
+			return !nowEntry.after(signedEntry);
+		}
+
 		/** Newest data entry (any maker, including ADM-M) of the department over all the tables. */
 		private MC_Service_audit_entity mcsoLastMakerAcrossTables(String dept, String reportDateStr, String timeperiod) {
 			MC_Service_audit_entity best = null;
@@ -2894,7 +2932,10 @@ public class RT_MC_NavigationController {
 					return ResponseEntity.ok(out);
 				}
 					Map<String, Object> progress = mcsoAllTablesProgress(dept, reportDateStr, timeperiod);
-				out.put("show", mcsoAllDone(progress));
+				boolean allDone = mcsoAllDone(progress);
+				boolean signed = allDone && mcsoAlreadySigned(dept, reportDateStr, timeperiod);
+				out.put("show", allDone && !signed);
+				if (signed) out.put("reason", "already signed off and the data has not changed since");
 				out.putAll(progress);
 			} catch (Exception e) {
 				e.printStackTrace();
@@ -2977,7 +3018,8 @@ public class RT_MC_NavigationController {
 				List<String> cells = (List<String>) p.get("cells");
 
 				// re-check on the server: the button state in the browser is not trusted
-					if (!mcsoAllDone(mcsoAllTablesProgress(dept, reportDateStr, timeperiod))) {
+					if (!mcsoAllDone(mcsoAllTablesProgress(dept, reportDateStr, timeperiod))
+						|| mcsoAlreadySigned(dept, reportDateStr, timeperiod)) {
 					return ResponseEntity.status(HttpStatus.CONFLICT).build();
 				}
 
@@ -3069,6 +3111,51 @@ public class RT_MC_NavigationController {
 
 		private static com.lowagie.text.Font mcsoPdfFont(float size, int style) {
 			return com.lowagie.text.FontFactory.getFont(com.lowagie.text.FontFactory.HELVETICA, size, style);
+		}
+		
+		@GetMapping("/DeptSignOffStatus")
+		public String deptSignOffStatusPage(Model md) {          // same Model type as RT_MC_Reports uses
+		    String reportDate = null, timeperiod = null;
+		    Map<String, Object> latest = RT_MC_TABLE1_REPO.findLatestReportDateAndTimeperiod();
+		    if (latest != null && !latest.isEmpty()) {
+		        reportDate = (String) latest.get("REPORT_DATE_STRING");
+		        timeperiod = (String) latest.get("BRANCH_CODE");
+		    }
+		    if (reportDate == null || reportDate.isEmpty()) reportDate = "31-03-2026";   // same fallback as RT_MC_Reports
+		    if (timeperiod == null) timeperiod = "QUARTERLY";
+		    md.addAttribute("REPORT_DATE", reportDate);
+		    md.addAttribute("timeperiod", timeperiod);
+		    return "DeptSignOffStatus";
+		}
+
+		@GetMapping("/deptsignoff/list")
+		@org.springframework.web.bind.annotation.ResponseBody
+		public List<Map<String, Object>> dsoList(@RequestParam String reportDate,
+		        @RequestParam String timeperiod) throws java.text.ParseException {
+		    Date rd = new SimpleDateFormat("dd-MM-yyyy").parse(reportDate);
+		    List<Map<String, Object>> out = new ArrayList<>();
+		    int sno = 0;
+		    Set<String> seenDepts = new HashSet<>();                 // departments already added
+		    for (RT_MC_DEPARTMENT_SIGNOFF_ENTITY e : mcSignOffRepo
+		            .findByFormModeAndReportDateAndTimeperiodAndDelFlgOrderByDepartmentAscCheckerDatetimeDescIdDesc(
+		                    "ALL", rd, timeperiod.trim().toUpperCase(), "N")) {
+		        // sorted by department, then newest first: the first row of a department is its last sign-off
+		        String deptKey = e.getDepartment() == null ? "" : e.getDepartment().trim().toUpperCase();
+		        if (!seenDepts.add(deptKey)) continue;               // older sign-off of the same department: skip
+		        Map<String, Object> m = new LinkedHashMap<>();
+		        m.put("sno", ++sno);
+		        m.put("department", e.getDepartment());
+		        m.put("dataPoints", e.getDataPoints());
+		        m.put("maker", mcsoNameAndId(e.getMakerName(), e.getEntryUser()));   // maker id is saved in ENTRY_USER
+		        m.put("makerDateTime", mcsoFmt(e.getMakerDatetime()));
+		        m.put("checker", e.getCheckerName());                                // already "Name (ID)"
+		        m.put("checkerDateTime", mcsoFmt(e.getCheckerDatetime()));
+		        m.put("deptHead", e.getDeptHeadName() == null ? "" : e.getDeptHeadName());
+		        m.put("deptHeadDateTime", mcsoFmt(e.getDeptHeadDatetime()));
+		        m.put("evidence", mcsoYesNo(e.getEvidenceUploaded()));
+		        out.add(m);
+		    }
+		    return out;
 		}
 
 		private static byte[] mcsoBuildPdf(String tableName, String periodLabel, boolean withChecker, List<McSoPdfRow> rows)

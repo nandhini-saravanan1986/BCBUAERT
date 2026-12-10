@@ -25,6 +25,10 @@ public interface RT_MC_DEPARTMENT_SIGNOFF_REPO extends JpaRepository<RT_MC_DEPAR
 	List<Object[]> findCellStates(@Param("formMode") String formMode, @Param("reportDate") String reportDate,
 			@Param("timeperiod") String timeperiod);
 
+	/** Latest sign-off of one department for one period. */
+	RT_MC_DEPARTMENT_SIGNOFF_ENTITY findFirstByFormModeAndReportDateAndTimeperiodAndDepartmentIgnoreCaseAndDelFlgOrderByIdDesc(
+			String formMode, Date reportDate, String timeperiod, String department, String delFlg);
+
 	/** Column headers of the given cells (duplicates are removed in the controller). */
 	@Query(value = "SELECT COLUMN_HEADER FROM RT_MC_DATA_RECORD WHERE FORM_MODE = :formMode "
 			+ "AND REPORT_DATE = TO_DATE(:reportDate, 'DD-MM-YYYY') AND TIMEPERIOD = :timeperiod "
@@ -45,4 +49,9 @@ public interface RT_MC_DEPARTMENT_SIGNOFF_REPO extends JpaRepository<RT_MC_DEPAR
 	/** Display name of a login, from the user profile. */
 	@Query("SELECT u.username FROM UserProfile u WHERE u.userid = :userId")
 	String findUserNameByUserId(@Param("userId") String userId);
+	
+	/** Sign-off rows of one period: by department, then in the order they were signed off. */
+	List<RT_MC_DEPARTMENT_SIGNOFF_ENTITY>
+		findByFormModeAndReportDateAndTimeperiodAndDelFlgOrderByDepartmentAscCheckerDatetimeDescIdDesc(
+			String formMode, Date reportDate, String timeperiod, String delFlg);
 }

@@ -214,6 +214,9 @@
 		link.setAttribute("aria-label", label);
 
 		var descHtml = desc ? '<p class="hex-desc">' + desc + "</p>" : "";
+		var iconHtml = (label === "Dept Sign Off Status")
+		  ? '<svg class="hex-icon hex-icon--svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.5 3v5.2c0 4.7-3.2 8.2-7.5 9.8-4.3-1.6-7.5-5.1-7.5-9.8V6L12 3z"/><path d="M8.7 12.2l2.2 2.2 4.4-4.5"/></svg>'
+		  : '<i class="fas ' + icon + ' hex-icon" aria-hidden="true"></i>';
 		link.innerHTML =
 			'<svg class="hex-edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">' +
 			'<polygon class="hex-edge__track" vector-effect="non-scaling-stroke" points="50,0 100,25 100,75 50,100 0,75 0,25"></polygon>' +
@@ -221,7 +224,7 @@
 			'<polygon class="hex-edge__trace hex-edge__trace--secondary" vector-effect="non-scaling-stroke" pathLength="100" points="50,0 100,25 100,75 50,100 0,75 0,25"></polygon>' +
 			"</svg>" +
 			'<div class="hex-shape">' +
-			'<span class="hex-icon-wrap"><i class="fas ' + icon + ' hex-icon" aria-hidden="true"></i></span>' +
+			'<span class="hex-icon-wrap">' + iconHtml + '</span>' +
 			'<p class="hex-label">' + label + "</p>" +
 			descHtml +
 			"</div>";
