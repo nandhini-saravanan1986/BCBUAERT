@@ -1095,8 +1095,10 @@
 			loading: false,
 			lastRender: null,
 			limitValue: null,
+			alertValue: null,
 			valueMeta: null,
-			breachLimitVisible: true
+			breachLimitVisible: true,
+			alertLimitVisible: true
 		};
 
 		/* Per-Srl unit when limit text has no % / Million / Crore hint (plain number). */
@@ -1231,12 +1233,24 @@
 				&& !isNaN(matrixChartState.limitValue);
 		}
 
+		function matrixChartIncludesAlertInScale(chartType) {
+			return matrixChartState.alertLimitVisible !== false
+				&& matrixChartShowsBreachLimit(chartType)
+				&& matrixChartState.alertValue != null
+				&& !isNaN(matrixChartState.alertValue);
+		}
+
 		function resolveMatrixChartEffectiveMax(maxValue, chartType) {
+			let effectiveMax = maxValue;
 			const breachLimit = matrixChartState.limitValue;
-			if (!matrixChartIncludesBreachInScale(chartType) || breachLimit == null || isNaN(breachLimit)) {
-				return maxValue;
+			if (matrixChartIncludesBreachInScale(chartType) && breachLimit != null && !isNaN(breachLimit)) {
+				effectiveMax = Math.max(effectiveMax, breachLimit);
 			}
-			return Math.max(maxValue, breachLimit);
+			const alertLimit = matrixChartState.alertValue;
+			if (matrixChartIncludesAlertInScale(chartType) && alertLimit != null && !isNaN(alertLimit)) {
+				effectiveMax = Math.max(effectiveMax, alertLimit);
+			}
+			return effectiveMax;
 		}
 
 		function computeMatrixChartYAxisScale(dataValues, chartType) {
@@ -1299,18 +1313,30 @@
 				refreshMatrixChartYAxisScale(chart);
 				return;
 			}
+			if (dataset && dataset.isAlertLimit) {
+				matrixChartState.alertLimitVisible = chart.isDatasetVisible(index);
+				refreshMatrixChartYAxisScale(chart);
+				return;
+			}
 			chart.update();
 		}
 
-		function resolveMatrixChartValueMeta(srlNo, limitStr) {
+		function resolveMatrixChartValueMeta(srlNo, limitStr, alertStr) {
 			const parsed = parseMatrixLimitValue(limitStr);
+			const parsedAlert = parseMatrixLimitValue(alertStr);
 			const srl = String(srlNo || "");
 			const rawLimitText = limitStr != null ? String(limitStr).trim() : "";
-			let unitMeta = resolveMatrixChartUnitMeta(srlNo, limitStr);
+			const rawAlertText = alertStr != null ? String(alertStr).trim() : "";
+			let unitMeta = resolveMatrixChartUnitMeta(srlNo, limitStr || alertStr);
 			let limitValue = parsed ? parsed.value : null;
+			let alertValue = parsedAlert ? parsedAlert.value : null;
 			/* Srl 23: chart values are scaled to % of daylight limit (value/45*100). */
 			if (srl === "23" && limitValue != null && parsed && !parsed.isPercent && limitValue <= 45) {
 				limitValue = (limitValue / 45) * 100;
+				unitMeta = buildMatrixChartUnitMeta("percent");
+			}
+			if (srl === "23" && alertValue != null && parsedAlert && !parsedAlert.isPercent && alertValue <= 45) {
+				alertValue = (alertValue / 45) * 100;
 				unitMeta = buildMatrixChartUnitMeta("percent");
 			}
 			const suffix = unitMeta.suffix;
@@ -1318,17 +1344,25 @@
 				|| (limitValue != null
 					? ("Breach Limit (" + formatDecimalValue(limitValue) + suffix + ")")
 					: "Breach Limit");
+			const alertLabel = rawAlertText
+				|| (alertValue != null
+					? ("Alert Limit (" + formatDecimalValue(alertValue) + suffix + ")")
+					: "Alert Limit");
 			return Object.assign({}, unitMeta, {
 				limitValue: limitValue,
-				breachLabel: breachLabel
+				breachLabel: breachLabel,
+				alertValue: alertValue,
+				alertLabel: alertLabel
 			});
 		}
 
-		function applyMatrixChartLimitMeta(srlNo, limitAssigned) {
-			const meta = resolveMatrixChartValueMeta(srlNo, limitAssigned);
+		function applyMatrixChartLimitMeta(srlNo, limitAssigned, alertAssigned) {
+			const meta = resolveMatrixChartValueMeta(srlNo, limitAssigned, alertAssigned);
 			matrixChartState.limitValue = meta.limitValue;
+			matrixChartState.alertValue = meta.alertValue;
 			matrixChartState.valueMeta = meta;
 			matrixChartState.breachLimitVisible = true;
+			matrixChartState.alertLimitVisible = true;
 			return meta;
 		}
 
@@ -1471,9 +1505,34 @@
 			};
 		}
 
+		function buildMatrixChartAlertDataset(chartType, labels, alertValue, alertLabel) {
+			if (alertValue == null || isNaN(alertValue) || !matrixChartShowsBreachLimit(chartType)) {
+				return null;
+			}
+			return {
+				type: "line",
+				label: alertLabel || "Alert Limit",
+				isAlertLimit: true,
+				data: labels.map(function () {
+					return alertValue;
+				}),
+				borderColor: "rgba(234, 179, 8, 0.95)",
+				backgroundColor: "transparent",
+				borderWidth: 2.5,
+				borderDash: [10, 6],
+				pointRadius: 0,
+				pointHoverRadius: 0,
+				fill: false,
+				tension: 0,
+				order: 0,
+				spanGaps: true
+			};
+		}
+
 		function buildMatrixChartOptions(chartType, labels, CalculatedStepSize, yaxismaxsize, reportDates) {
 			const valueMeta = matrixChartState.valueMeta || buildMatrixChartUnitMeta("percent");
-			const showBreachLegend = matrixChartState.limitValue != null && matrixChartShowsBreachLimit(chartType);
+			const showBreachLegend = (matrixChartState.limitValue != null || matrixChartState.alertValue != null)
+				&& matrixChartShowsBreachLimit(chartType);
 			const valueAxisTitle = getMatrixChartValueAxisTitle(chartType, valueMeta);
 			const valueTick = function (value) {
 				return formatMatrixChartTick(value, valueMeta);
@@ -1502,7 +1561,7 @@
 						label: function (ctx) {
 							const v = chartType === "horizontalBar" ? ctx.parsed.x : ctx.parsed.y;
 							const label = ctx.dataset.label || "";
-							if (ctx.dataset.isBreachLimit) {
+							if (ctx.dataset.isBreachLimit || ctx.dataset.isAlertLimit) {
 								return label;
 							}
 							return label + ": " + formatMatrixChartValue(v, valueMeta);
@@ -1515,7 +1574,7 @@
 					align: chartType === "horizontalBar" ? "right" : "top",
 					offset: 0,
 					display: function (context) {
-						if (context.dataset.isBreachLimit) {
+						if (context.dataset.isBreachLimit || context.dataset.isAlertLimit) {
 							return context.dataIndex === context.dataset.data.length - 1;
 						}
 						const chart = context.chart;
@@ -1532,7 +1591,13 @@
 						return formatMatrixChartValue(value, valueMeta);
 					},
 					color: function (context) {
-						return context.dataset.isBreachLimit ? "rgba(220, 38, 38, 0.95)" : "black";
+						if (context.dataset.isBreachLimit) {
+							return "rgba(220, 38, 38, 0.95)";
+						}
+						if (context.dataset.isAlertLimit) {
+							return "rgba(202, 138, 4, 1)";
+						}
+						return "black";
 					}
 				}
 			};
@@ -1841,6 +1906,7 @@
 			matrixChartState.dailyRows = [];
 			matrixChartState.loading = true;
 			matrixChartState.breachLimitVisible = true;
+			matrixChartState.alertLimitVisible = true;
 
 			showMatrixChartRangePanel();
 
@@ -1952,16 +2018,17 @@
 					}
 				}
 			}
+			var alertAssigned = linkEl.getAttribute("setalertassigned");
 			showMatrixSplitView();
-			openMatrixAnalytics(labelname, labelsrlno, labelReport_date, limitAssigned);
+			openMatrixAnalytics(labelname, labelsrlno, labelReport_date, limitAssigned, alertAssigned);
 			return false;
 		}
 
-		function openMatrixAnalytics(labelnameselected, labelsrlno, labelReport_date, limitAssigned) {
+		function openMatrixAnalytics(labelnameselected, labelsrlno, labelReport_date, limitAssigned, alertAssigned) {
 			showMatrixSplitView();
 			hideMatrixChartRangePanel();
 			Selectedmatrixlabel = labelsrlno;
-			const chartUnitMeta = applyMatrixChartLimitMeta(labelsrlno, limitAssigned);
+			const chartUnitMeta = applyMatrixChartLimitMeta(labelsrlno, limitAssigned, alertAssigned);
 			document.getElementById("Analyticsheadername").innerHTML =
 				getMatrixAnalyticsHeaderCaption(labelnameselected, chartUnitMeta);
 			hideDashboardAnalyticsSections();
@@ -5306,7 +5373,8 @@
 						                   setlabelname="${data.matrix_label ?? ""}"
 						                   setlabelsrlno="${data.s_no ?? ""}"
 										   setreport_date="${formatDateDdMmYyyy(data.report_date) ?? ""}"
-										   setlimitassigned="${(data.limit_assigned) ?? ""}">
+										   setlimitassigned="${(data.limit_assigned) ?? ""}"
+										   setalertassigned="${(data.alert_assigned) ?? ""}">
 						                   ${data.matrix_label ?? ""}
 						                </a>
 						            </td>
@@ -5822,6 +5890,15 @@
 			}
 
 			const datasets = [buildMatrixChartDataset(chartType, dataValues, valueMeta.datasetLabel)];
+			const alertDataset = buildMatrixChartAlertDataset(
+				chartType,
+				labels,
+				matrixChartState.alertValue,
+				valueMeta.alertLabel
+			);
+			if (alertDataset) {
+				datasets.push(alertDataset);
+			}
 			const breachDataset = buildMatrixChartBreachDataset(
 				chartType,
 				labels,
@@ -5840,14 +5917,27 @@
 				},
 				options: buildMatrixChartOptions(chartType, labels, CalculatedStepSize, yaxismaxsize, reportDates)
 			});
+			let needChartUpdate = false;
 			if (matrixChartState.breachLimitVisible === false && breachDataset) {
 				const breachIdx = datasets.findIndex(function (ds) {
 					return ds.isBreachLimit;
 				});
 				if (breachIdx >= 0) {
 					barChartInstance.getDatasetMeta(breachIdx).hidden = true;
-					barChartInstance.update();
+					needChartUpdate = true;
 				}
+			}
+			if (matrixChartState.alertLimitVisible === false && alertDataset) {
+				const alertIdx = datasets.findIndex(function (ds) {
+					return ds.isAlertLimit;
+				});
+				if (alertIdx >= 0) {
+					barChartInstance.getDatasetMeta(alertIdx).hidden = true;
+					needChartUpdate = true;
+				}
+			}
+			if (needChartUpdate) {
+				barChartInstance.update();
 			}
 			showGraphUI({monthly: true});
 			showMatrixChartRangePanel();
@@ -5929,7 +6019,8 @@
 									<a href="#" th:text="${Matrixlist.matrix_label}" onclick="return Getanalyticaldata(this);"
 										th:attr="setlabelname=${Matrixlist.matrix_label},setlabelsrlno=${Matrixlist.s_no},
 										setreport_date=${#dates.format(Matrixlist.report_date,'dd-MM-yyyy')},
-										setlimitassigned=${Matrixlist.limit_assigned}"></a>
+										setlimitassigned=${Matrixlist.limit_assigned},
+										setalertassigned=${Matrixlist.alert_assigned}"></a>
 								</td>
 
 								<td th:text="${Matrixlist.guidelines_or_policy}" style="font-weight: 600;">CBUAE</td>

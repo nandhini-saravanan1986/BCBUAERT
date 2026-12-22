@@ -149,6 +149,7 @@ List<Object[]> GetDailyDepositconcentrationretail(Date Selecteddate);
 			+ "        NVL(a.matrix_label, b.matrix_label)               AS matrix_label,\r\n"
 			+ "        NVL(a.guidelines_or_policy, b.guidelines_or_policy) AS guidelines_or_policy,\r\n"
 			+ "        NVL(a.limit_assigned, b.limit_assigned)           AS limit_assigned,\r\n"
+			+ "        NVL(a.alert_assigned, b.alert_assigned)           AS alert_assigned,\r\n"
 			+ "        NVL(a.position_of_matrix, b.position_of_matrix)   AS position_of_matrix,\r\n"
 			+ "        NVL(a.status, b.status)                           AS status,\r\n"
 			+ "        NVL(a.report_date, b.report_date)                 AS report_date\r\n"
@@ -244,12 +245,15 @@ List<Object[]> GetDailyDepositconcentrationretail(Date Selecteddate);
 	Long countByReportDate(Date reportDate,String Serialno);
 
 	/** Monthly (last 12 month-ends) chart series from rt_matrix_monitored_table for any S_NO. */
+	// Exclude incomplete/future month-ends (e.g., 31-12-2026 when report date is 01-12-2026 to 30-12-2026)
+	// so the monthly graph stops at the last completed month-end until the new month-end date arrives.
 	@Query(value = "Select * from(\r\n"
 			+ "With MatrixData as(Select REPORT_DATE, POSITION_OF_MATRIX from rt_matrix_monitored_table Where S_NO = ?2),\r\n"
 			+ "Current_Year_dates as(SELECT LAST_DAY(ADD_MONTHS(TRUNC(?1, 'MONTH'), (-LEVEL)+1))\r\n"
 			+ "AS month_end FROM dual CONNECT BY LEVEL <= 12)\r\n"
 			+ "Select To_char(a.month_end,'DD-MM-YYYY') as chart_date, NVL(TO_NUMBER(POSITION_OF_MATRIX),0) AS position_value\r\n"
 			+ "from Current_Year_dates a left join MatrixData b on a.month_end = b.REPORT_DATE\r\n"
+			+ "Where a.month_end <= TRUNC(?1)\r\n"
 			+ "order by a.month_end Asc)", nativeQuery = true)
 	List<Object[]> GetMatrixChartMonthlyBySno(Date selectedDate, String sNo);
 

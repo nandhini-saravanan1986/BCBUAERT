@@ -16,6 +16,7 @@ public class RT_Matrix_monitoring_entity {
 	private String matrix_label;
 	private String guidelines_or_policy;
 	private String limit_assigned;
+	private String alert_assigned;
 	private BigDecimal position_of_matrix;
 	private String status;
 	private Date report_date;
@@ -60,6 +61,14 @@ public class RT_Matrix_monitoring_entity {
 		this.limit_assigned = limit_assigned;
 	}
 
+	public String getAlert_assigned() {
+		return alert_assigned;
+	}
+
+	public void setAlert_assigned(String alert_assigned) {
+		this.alert_assigned = alert_assigned;
+	}
+
 	public BigDecimal getPosition_of_matrix() {
 		return position_of_matrix;
 	}
@@ -88,22 +97,30 @@ public class RT_Matrix_monitoring_entity {
 	public String toString() {
 		return "RT_Matrix_monitoring_entity [primary_num=" + primary_num + ", s_no=" + s_no + ", matrix_label="
 				+ matrix_label + ", guidelines_or_policy=" + guidelines_or_policy + ", limit_assigned=" + limit_assigned
-				+ ", position_of_matrix=" + position_of_matrix + ", status=" + status + ", report_date=" + report_date
-				+ "]";
+				+ ", alert_assigned=" + alert_assigned + ", position_of_matrix=" + position_of_matrix + ", status="
+				+ status + ", report_date=" + report_date + "]";
 	}
 
 	public RT_Matrix_monitoring_entity(BigDecimal primary_num, BigDecimal s_no, String matrix_label,
-			String guidelines_or_policy, String limit_assigned, BigDecimal position_of_matrix, String status,
-			Date report_date) {
+			String guidelines_or_policy, String limit_assigned, String alert_assigned, BigDecimal position_of_matrix,
+			String status, Date report_date) {
 		super();
 		this.primary_num = primary_num;
 		this.s_no = s_no;
 		this.matrix_label = matrix_label;
 		this.guidelines_or_policy = guidelines_or_policy;
 		this.limit_assigned = limit_assigned;
+		this.alert_assigned = alert_assigned;
 		this.position_of_matrix = position_of_matrix;
 		this.status = status;
 		this.report_date = report_date;
+	}
+
+	public RT_Matrix_monitoring_entity(BigDecimal primary_num, BigDecimal s_no, String matrix_label,
+			String guidelines_or_policy, String limit_assigned, BigDecimal position_of_matrix, String status,
+			Date report_date) {
+		this(primary_num, s_no, matrix_label, guidelines_or_policy, limit_assigned, null, position_of_matrix, status,
+				report_date);
 	}
 
 	public RT_Matrix_monitoring_entity() {
