@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public interface RT_NostroAccBalDataRepository extends JpaRepository<RT_NostroAccBalData, String> {
+public interface RT_NostroAccBalDataRepository extends JpaRepository<RT_NostroAccBalData, Date> {
 	// Add custom queries if needed
 
 	@Query(value = "select * from BCBUAE_NOSTRO_ACC_BAL_DATA where DEL_FLG != 'Y' and  REPORT_DATE=?1", nativeQuery = true)
