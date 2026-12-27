@@ -6167,29 +6167,24 @@ System.out.println("sixe==="+excelData.length);
 			
 		}
 		
-		List<BankLimit_Entity> BankLimitdata =banklimit_rep.getallbanknamemaxdate();
-		List<Limit_Request_Entity> tempreqlimit=limit_request_rep.getAllLimitRequestList();
-		for(Limit_Request_Entity reqlimit:tempreqlimit) {
-			BankLimit_Entity tembanklimitdata=new BankLimit_Entity();
-			String RequestType =reqlimit.getRequestType();
-			if(RequestType.equals("TradeFinance")) {
-				tembanklimitdata.setTrade_finance_exposure(reqlimit.getProposedAmt());
-				tembanklimitdata.setBank_name(reqlimit.getBankName());
-			}
-			else if(RequestType.equals("MoneyMarket")) {
-				tembanklimitdata.setMoney_market_exposure(reqlimit.getProposedAmt());
-				tembanklimitdata.setBank_name(reqlimit.getBankName());
-			}else if(RequestType.equals("SettlementLimit")) {
-				tembanklimitdata.setSettlement_exposure(reqlimit.getProposedAmt());
-				tembanklimitdata.setBank_name(reqlimit.getBankName());
-			}
-			
-			BankLimitdata.add(tembanklimitdata);
-		}
-		
-		md.addAttribute("BankLimitdata",BankLimitdata);
+		// What: Loads all distinct bank names from MIS_BANK_LIMITS across all report dates.
+		// Why: When only Money Market runs on a newer date, banks whose last update was on an older date must still appear in the dropdown.
+		// How: Call banklimit_rep.getAllDistinctBankNames() and pass it to the Thymeleaf page as BankNameList.
+		List<String> bankNameList = banklimit_rep.getAllDistinctBankNames();
+		md.addAttribute("BankNameList", bankNameList);
 	return "RT/RT_ASLCheck";
 		
+	}
+
+	// What: AJAX endpoint returning latest limit, exposure, available limit, and data date for one bank and request type.
+	// Why: Each limit type (Money Market, Trade Finance, Settlement) may have its latest data on a different date.
+	// How: Delegate to counter_servicess.getBankLimitCheckDetails and return the JSON response map.
+	@RequestMapping(value = "/getBankLimitDetails", method = RequestMethod.GET)
+	@ResponseBody
+	public Map<String, Object> getBankLimitDetails(
+			@RequestParam("requestType") String requestType,
+			@RequestParam("bankName") String bankName) {
+		return counter_servicess.getBankLimitCheckDetails(requestType, bankName);
 	}
 	
 	@RequestMapping(value = "AddLimitRequest", method = { RequestMethod.GET, RequestMethod.POST })

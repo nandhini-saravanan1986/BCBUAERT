@@ -620,65 +620,59 @@
 	</script>
 	
 	
-	<script th:inline="javascript">
-		/*<![CDATA[*/
-		let BankLimitdata = /*[[${BankLimitdata}]]*/[];
-		
+	<script type="text/javascript">
+		// What: Loads limit, exposure, available limit, and last updated date for the chosen Request Type and Bank Name.
+		// Why: Money Market updates daily while Trade Finance or Settlement may stay on an earlier date, so each category needs its own latest date from the server.
+		// How: Read selected values, reset fields to 0.00, send a simple jQuery AJAX GET request to ./getBankLimitDetails, and write the returned values into the inputs.
 		function getaslcheckbybankname() {
-		    const BankName = document.getElementById("BankName").value;
-		    const RequestType = document.getElementById("RequestType").value;
-		    const TotalLimitEl = document.getElementById("TotalLimit");
-		    const AvailableLimitEl = document.getElementById("AvailableLimit");
-		    const exposureEl = document.getElementById("Totalexposure");
+			var BankName = document.getElementById("BankName").value;
+			var RequestType = document.getElementById("RequestType").value;
+			var TotalLimitEl = document.getElementById("TotalLimit");
+			var AvailableLimitEl = document.getElementById("AvailableLimit");
+			var exposureEl = document.getElementById("Totalexposure");
+			var dataDateEl = document.getElementById("DataAsOfDate");
 
-		    let totalLimit = 0;
-		    let totalExposure = 0;
+			TotalLimitEl.value = "0.00";
+			AvailableLimitEl.value = "0.00";
+			if (exposureEl) {
+				exposureEl.value = "0.00";
+			}
+			if (dataDateEl) {
+				dataDateEl.value = "";
+			}
 
-		    TotalLimitEl.value = "0.00";
-		    AvailableLimitEl.value = "0.00";
-		    if (exposureEl) exposureEl.value = "0.00";
+			if (RequestType === "") {
+				alert("Please Select RequestType");
+				return;
+			}
 
-		    if (RequestType === "") {
-		        alert("Please Select RequestType");
-		        return;
-		    }
+			if (BankName === "") {
+				return;
+			}
 
-		    if (BankName === "") {
-		        return;
-		    }
-
-		    BankLimitdata.forEach(item => {
-		        if (BankName === item.bank_name) {
-
-		            if (RequestType === "TradeFinance") {
-		                totalLimit += Number(item.trade_finance_limits) || 0;
-		                totalExposure += Number(item.trade_finance_exposure) || 0;
-		            }
-
-		            else if (RequestType === "MoneyMarket") {
-		                totalLimit += Number(item.money_market_limit) || 0;
-		                totalExposure += Number(item.money_market_exposure) || 0;
-		            }
-
-		            else if (RequestType === "SettlementLimit") {
-		                totalLimit += Number(item.settlement_limit) || 0;
-		                totalExposure += Number(item.settlement_exposure) || 0;
-		            }
-					else if (RequestType === "Totallimit") {
-					    totalLimit += Number(item.settlement_limit+item.money_market_limit+item.trade_finance_limits) || 0;
-					    totalExposure += Number(item.settlement_exposure+item.money_market_exposure+item.trade_finance_exposure) || 0;
+			$.ajax({
+				url: "./getBankLimitDetails",
+				type: "GET",
+				data: {
+					requestType: RequestType,
+					bankName: BankName
+				},
+				success: function (response) {
+					if (response) {
+						TotalLimitEl.value = response.totalLimit || "0.00";
+						AvailableLimitEl.value = response.availableLimit || "0.00";
+						if (exposureEl) {
+							exposureEl.value = response.totalExposure || "0.00";
+						}
+						if (dataDateEl) {
+							dataDateEl.value = response.asOfDate || "-";
+						}
 					}
-		        }
-		    });
-
-		    const available = totalLimit - totalExposure;
-
-		    TotalLimitEl.value = totalLimit.toFixed(2);
-		    AvailableLimitEl.value = available.toFixed(2);
-
-		    if (exposureEl) {
-		        exposureEl.value = totalExposure.toFixed(2);
-		    }
+				},
+				error: function (xhr) {
+					alert("Error fetching bank limit details: " + xhr.statusText);
+				}
+			});
 		}
 		
 		
@@ -862,6 +856,7 @@
 												<th style="white-space: nowrap;text-align: center;">Total Limit In USD(MN)</th>
 												<th style="white-space: nowrap;text-align: center;">Total Exposure In USD(MN)</th>
 												<th style="white-space: nowrap;text-align: center;">Available Limit In USD(MN)</th>
+												<th style="white-space: nowrap;text-align: center;">Last Updated Date</th>
 											</tr>
 										</thead>
 										<tbody>
@@ -877,14 +872,18 @@
 												</select>
 											</td>
 											<td>
+												<!-- What: Displays every bank name from MIS_BANK_LIMITS across all dates.
+												     Why: Ensures banks not updated on the latest Money Market date still remain selectable.
+												     How: Loop over BankNameList sent by the controller. -->
 												<select class="form-control form-control-sm" id="BankName" onchange="getaslcheckbybankname()">
 												<option value="">Select Bank Name</option>
-												<option th:each="BankLimitdatas:${BankLimitdata}" th:value="${BankLimitdatas.bank_name}" th:text="${BankLimitdatas.bank_name}"></option>
+												<option th:each="bankName : ${BankNameList}" th:value="${bankName}" th:text="${bankName}"></option>
 												</select>
 											</td>
 											<td><input type="text" id="TotalLimit" class="TotalLimit form-control form-control-sm" readonly></td>
 											<td><input type="text" id="Totalexposure" class="Totalexposure form-control form-control-sm" readonly></td>
 											<td><input type="text" id="AvailableLimit"  class="AvailableLimit form-control form-control-sm" readonly></td>
+											<td><input type="text" id="DataAsOfDate" class="form-control form-control-sm" readonly></td>
 											</tr>
 										</tbody>
 									</table>
@@ -1025,9 +1024,12 @@
 												</td>
 												
 												<td>
+													<!-- What: Displays every bank name from MIS_BANK_LIMITS across all dates.
+													     Why: Allows Limit Request to select any bank even if only Money Market ran on the newest date.
+													     How: Loop over BankNameList sent by the controller. -->
 													<select class="form-control form-control-sm" id="BankName" onchange="getaslcheckbybankname()" name="bankName">
 													<option value="">Select Bank Name</option>
-													<option th:each="BankLimitdatas:${BankLimitdata}" th:value="${BankLimitdatas.bank_name}" th:text="${BankLimitdatas.bank_name}"></option>
+													<option th:each="bankName : ${BankNameList}" th:value="${bankName}" th:text="${bankName}"></option>
 													</select>
 												</td>
 												<td><input type="text" id="TotalLimit" class="TotalLimit form-control form-control-sm" name="totalLimit" readonly></td>

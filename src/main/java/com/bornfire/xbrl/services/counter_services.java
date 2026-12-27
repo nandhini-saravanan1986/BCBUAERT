@@ -38,6 +38,8 @@ import com.bornfire.xbrl.entities.ASL_Report_Rep;
 import com.bornfire.xbrl.entities.AuditServicesEntity;
 import com.bornfire.xbrl.entities.AuditServicesRep;
 import com.bornfire.xbrl.entities.BRF39_ENTITYREP;
+import com.bornfire.xbrl.entities.BankLimit_Entity;
+import com.bornfire.xbrl.entities.BankLimit_Rep;
 import com.bornfire.xbrl.entities.Counterparty_Entity;
 import com.bornfire.xbrl.entities.Counterparty_Rep;
 import com.bornfire.xbrl.entities.Limit_Request_Entity;
@@ -66,6 +68,8 @@ public class counter_services {
 	AuditService auditservice;
 	@Autowired
 	Limit_Request_Rep limit_request_rep;
+	@Autowired
+	BankLimit_Rep banklimit_rep;
 	@Autowired
 	UserProfileRep UserProfileReps;
 	@Autowired
@@ -1215,6 +1219,203 @@ public class counter_services {
 		return Mis_exposure_bank_name_map_rep.findActiveByOldBankName(oldBankName.trim())
 				.map(Mis_exposure_bank_name_map_entity::getNewBankName)
 				.orElse(null);
+	}
+
+	// What: Returns limit, exposure, available limit, and last existing date for a selected bank and request type.
+	// Why: Daily updates may only refresh Money Market on newer dates while Trade Finance and Settlement stay on an older date.
+	// How: Load the bank's date-sorted history, resolve each category from its latest existing date, add active limit requests, and return a simple map.
+	public Map<String, Object> getBankLimitCheckDetails(String requestType, String bankName) {
+		Map<String, Object> result = new HashMap<String, Object>();
+		result.put("totalLimit", "0.00");
+		result.put("totalExposure", "0.00");
+		result.put("availableLimit", "0.00");
+		result.put("asOfDate", "-");
+
+		if (requestType == null || requestType.trim().isEmpty() || bankName == null || bankName.trim().isEmpty()) {
+			return result;
+		}
+
+		String cleanBankName = bankName.trim();
+		String cleanRequestType = requestType.trim();
+
+		List<BankLimit_Entity> history = banklimit_rep.getBankHistoryByName(cleanBankName);
+		List<Limit_Request_Entity> activeRequests = limit_request_rep.getAllLimitRequestList();
+
+		BigDecimal finalLimit = BigDecimal.ZERO;
+		BigDecimal finalExposure = BigDecimal.ZERO;
+		String finalAsOfDate = "-";
+
+		if ("Totallimit".equals(cleanRequestType)) {
+			String[] categories = new String[] { "MoneyMarket", "TradeFinance", "SettlementLimit" };
+			String[] shortLabels = new String[] { "MM", "TF", "Settl" };
+			String dateSummary = "";
+
+			for (int i = 0; i < categories.length; i++) {
+				Map<String, Object> part = getCategoryLimitAndExposure(categories[i], cleanBankName, history, activeRequests);
+				BigDecimal partLimit = (BigDecimal) part.get("limit");
+				BigDecimal partExposure = (BigDecimal) part.get("exposure");
+				String partDate = (String) part.get("asOfDate");
+
+				finalLimit = finalLimit.add(partLimit);
+				finalExposure = finalExposure.add(partExposure);
+
+				if (i > 0) {
+					dateSummary = dateSummary + " | ";
+				}
+				dateSummary = dateSummary + shortLabels[i] + ": " + partDate;
+			}
+			finalAsOfDate = dateSummary;
+		} else {
+			Map<String, Object> singlePart = getCategoryLimitAndExposure(cleanRequestType, cleanBankName, history, activeRequests);
+			finalLimit = (BigDecimal) singlePart.get("limit");
+			finalExposure = (BigDecimal) singlePart.get("exposure");
+			finalAsOfDate = (String) singlePart.get("asOfDate");
+		}
+
+		BigDecimal availableLimit = finalLimit.subtract(finalExposure);
+		DecimalFormat decimalFormat = new DecimalFormat("0.00");
+
+		result.put("totalLimit", decimalFormat.format(finalLimit));
+		result.put("totalExposure", decimalFormat.format(finalExposure));
+		result.put("availableLimit", decimalFormat.format(availableLimit));
+		result.put("asOfDate", finalAsOfDate);
+		return result;
+	}
+
+	// What: Computes limit, exposure, and last existing date for one category (MoneyMarket, TradeFinance, or SettlementLimit).
+	// Why: Each category can have its latest valid data on a different report date in MIS_BANK_LIMITS.
+	// How: Find the category's last existing update date, pick the newest bank row on or before that date, fall back to earlier limit if zero, and add active limit requests.
+	private Map<String, Object> getCategoryLimitAndExposure(String category, String bankName,
+			List<BankLimit_Entity> history, List<Limit_Request_Entity> activeRequests) {
+
+		Map<String, Object> categoryResult = new HashMap<String, Object>();
+		BigDecimal categoryLimit = BigDecimal.ZERO;
+		BigDecimal categoryExposure = BigDecimal.ZERO;
+		String asOfDate = "-";
+
+		if (history != null && history.size() > 0) {
+			Date lastCategoryDate = null;
+			if ("MoneyMarket".equals(category)) {
+				lastCategoryDate = banklimit_rep.getLastMoneyMarketDate();
+			} else if ("TradeFinance".equals(category)) {
+				lastCategoryDate = banklimit_rep.getLastTradeFinanceDate();
+			} else if ("SettlementLimit".equals(category)) {
+				lastCategoryDate = banklimit_rep.getLastSettlementDate();
+			}
+
+			BankLimit_Entity pickedRow = findLatestRowOnOrBeforeDate(history, lastCategoryDate, category);
+			if (pickedRow != null) {
+				categoryLimit = readLimitByCategory(pickedRow, category);
+				categoryExposure = readExposureByCategory(pickedRow, category);
+
+				if (pickedRow.getReport_date() != null) {
+					SimpleDateFormat displayFormat = new SimpleDateFormat("dd-MM-yyyy");
+					asOfDate = displayFormat.format(pickedRow.getReport_date());
+				}
+
+				// What: Falls back to an older row if the selected date row has zero/null limit.
+				// Why: A daily exposure-only update might write exposure without repeating the static limit amount.
+				// How: Loop from newest to oldest history rows and take the first limit greater than zero.
+				if (categoryLimit.compareTo(BigDecimal.ZERO) == 0) {
+					for (int i = 0; i < history.size(); i++) {
+						BigDecimal olderLimit = readLimitByCategory(history.get(i), category);
+						if (olderLimit.compareTo(BigDecimal.ZERO) > 0) {
+							categoryLimit = olderLimit;
+							break;
+						}
+					}
+				}
+			}
+		}
+
+		// What: Adds pending/active Limit Request amounts to the category exposure.
+		// Why: Active branch limit requests reserve part of the available limit until execution date passes.
+		// How: Loop through active LIMIT_REQUEST rows and add proposedAmt when bank name and request type match.
+		if (activeRequests != null) {
+			for (int i = 0; i < activeRequests.size(); i++) {
+				Limit_Request_Entity req = activeRequests.get(i);
+				if (req.getBankName() != null && req.getRequestType() != null) {
+					if (bankName.equalsIgnoreCase(req.getBankName().trim()) && category.equals(req.getRequestType().trim())) {
+						categoryExposure = categoryExposure.add(safeBigDecimal(req.getProposedAmt()));
+					}
+				}
+			}
+		}
+
+		categoryResult.put("limit", categoryLimit);
+		categoryResult.put("exposure", categoryExposure);
+		categoryResult.put("asOfDate", asOfDate);
+		return categoryResult;
+	}
+
+	// What: Picks the latest history row for a bank whose report date is on or before the category's last update date.
+	// Why: Prevents newer Money-Market-only rows from hiding older Trade Finance or Settlement exposures.
+	// How: Compare yyyy-MM-dd strings across history (already sorted newest first) and fall back to first non-zero row if needed.
+	private BankLimit_Entity findLatestRowOnOrBeforeDate(List<BankLimit_Entity> history, Date maxCategoryDate, String category) {
+		SimpleDateFormat cmpFormat = new SimpleDateFormat("yyyy-MM-dd");
+
+		if (maxCategoryDate != null) {
+			String maxDateStr = cmpFormat.format(maxCategoryDate);
+			for (int i = 0; i < history.size(); i++) {
+				BankLimit_Entity row = history.get(i);
+				if (row.getReport_date() != null) {
+					String rowDateStr = cmpFormat.format(row.getReport_date());
+					if (rowDateStr.compareTo(maxDateStr) <= 0) {
+						return row;
+					}
+				}
+			}
+		}
+
+		// Fallback if no global exposure date existed: pick the latest row that has limit or exposure for this category.
+		for (int i = 0; i < history.size(); i++) {
+			BankLimit_Entity row = history.get(i);
+			BigDecimal lim = readLimitByCategory(row, category);
+			BigDecimal exp = readExposureByCategory(row, category);
+			if (lim.compareTo(BigDecimal.ZERO) > 0 || exp.compareTo(BigDecimal.ZERO) > 0) {
+				return row;
+			}
+		}
+
+		return null;
+	}
+
+	// What: Reads the limit field matching the given category from a BankLimit_Entity row.
+	// Why: Avoids repeating category switch logic across multiple methods.
+	// How: Return safeBigDecimal of the column matching MoneyMarket, TradeFinance, or SettlementLimit.
+	private BigDecimal readLimitByCategory(BankLimit_Entity row, String category) {
+		if ("MoneyMarket".equals(category)) {
+			return safeBigDecimal(row.getMoney_market_limit());
+		} else if ("TradeFinance".equals(category)) {
+			return safeBigDecimal(row.getTrade_finance_limits());
+		} else if ("SettlementLimit".equals(category)) {
+			return safeBigDecimal(row.getSettlement_limit());
+		}
+		return BigDecimal.ZERO;
+	}
+
+	// What: Reads the exposure field matching the given category from a BankLimit_Entity row.
+	// Why: Avoids repeating category switch logic across multiple methods.
+	// How: Return safeBigDecimal of the column matching MoneyMarket, TradeFinance, or SettlementLimit.
+	private BigDecimal readExposureByCategory(BankLimit_Entity row, String category) {
+		if ("MoneyMarket".equals(category)) {
+			return safeBigDecimal(row.getMoney_market_exposure());
+		} else if ("TradeFinance".equals(category)) {
+			return safeBigDecimal(row.getTrade_finance_exposure());
+		} else if ("SettlementLimit".equals(category)) {
+			return safeBigDecimal(row.getSettlement_exposure());
+		}
+		return BigDecimal.ZERO;
+	}
+
+	// What: Converts a null BigDecimal into zero.
+	// Why: Partial daily updates in MIS_BANK_LIMITS can leave unused category columns as null.
+	// How: Return BigDecimal.ZERO when value is null, otherwise return value.
+	private BigDecimal safeBigDecimal(BigDecimal value) {
+		if (value == null) {
+			return BigDecimal.ZERO;
+		}
+		return value;
 	}
 
 }
