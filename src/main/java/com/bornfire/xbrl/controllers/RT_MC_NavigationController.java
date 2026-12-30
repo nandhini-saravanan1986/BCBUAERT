@@ -76,6 +76,7 @@ import org.apache.poi.xwpf.usermodel.XWPFDocument;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.propertyeditors.CustomDateEditor;
@@ -171,6 +172,9 @@ public class RT_MC_NavigationController {
 	public String RT_MC_Reports(@RequestParam(required = false) String formmode,@RequestParam(required = false) String reportDate,
 			@RequestParam(required = false) String branch, @RequestParam(required = false) String deptvalid,@RequestParam(required = false) String specialvalid,@RequestParam(required = false) String dept,@RequestParam(required = false) String mgrsummary,@RequestParam(required = false) String timeperiod, Model md,
 			HttpServletRequest req) {
+		if (!String.valueOf(req.getSession().getAttribute("DOMAINID")).contains("MC-MC_Reports")) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+		}
 
 		String BRANCHCODE = (String) req.getSession().getAttribute("BRANCHCODE");
 		String ROLEID = (String) req.getSession().getAttribute("ROLEID");

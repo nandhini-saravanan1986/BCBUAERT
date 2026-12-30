@@ -30,6 +30,7 @@ public class UserProfile implements UserDetails {
 	private String bank_name;
 	private String branch_code;
 	private String branch_name;
+	private String application;
 	
 	@Column(name = "emp_id")
 	private String empid;
@@ -129,6 +130,37 @@ public class UserProfile implements UserDetails {
 
 	public void setBranch_name(String branch_name) {
 		this.branch_name = branch_name;
+	}
+
+	public String getApplication() {
+	    return application;
+	}
+
+	public void setApplication(String application) {
+	    this.application = application;
+	}
+
+	/** true when the user may use RiskInsights (RT): the APPLICATION column holds MC, RT or MC,RT. */
+	public boolean hasRtAccess() {
+		String saved = normalizeApplication(application);
+		return saved != null && saved.endsWith("RT");
+	}
+
+	/** Returns MC, RT or MC,RT, or null when the value is empty or contains anything else. */
+	public static String normalizeApplication(String value) {
+		boolean mc = false;
+		boolean rt = false;
+		for (String part : (value == null ? "" : value).split(",", -1)) {
+			String code = part.trim().toUpperCase();
+			if ("MC".equals(code)) {
+				mc = true;
+			} else if ("RT".equals(code)) {
+				rt = true;
+			} else {
+				return null;
+			}
+		}
+		return mc && rt ? "MC,RT" : mc ? "MC" : "RT";
 	}
 
 	public String getEmpid() {

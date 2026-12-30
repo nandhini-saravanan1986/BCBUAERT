@@ -430,6 +430,9 @@ public class ForgetPasswordController {
 	 * HOW: Read the same flags the login check uses. A lock caused only by wrong passwords is not blocked here.
 	 */
 	private String accountBlockReason(UserProfile user) {
+		if (!user.hasRtAccess()) {
+			return "This account does not have access to RiskInsights. Please contact the administrator.";
+		}
 		if (user.getDisable_flg() != null && user.getDisable_flg().equals("Y")) {
 			return "This account is disabled. Please contact the administrator.";
 		}

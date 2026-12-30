@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import com.bornfire.xbrl.config.LoginOtpInterceptor;
 import com.bornfire.xbrl.config.PasswordEncryption;
 import com.bornfire.xbrl.entities.UserProfile;
 import com.bornfire.xbrl.entities.UserProfileRep;
@@ -31,8 +32,17 @@ public class PasswordController {
 		if (session == null || session.getAttribute("USERID") == null) {
 			return "redirect:/login";
 		}
+		if (isOtpPending(session)) {
+			return "redirect:/login-otp";
+		}
 		populateCommonFlags(session, model);
 		return "XBRLChangePassword";
+	}
+
+	/** This page marks the OTP as verified, so it must not open for a login that still has to enter the OTP. */
+	private boolean isOtpPending(HttpSession session) {
+		return !Boolean.TRUE.equals(session.getAttribute("LOGIN_OTP_VERIFIED"))
+				&& !LoginOtpInterceptor.mustChangePassword(session);
 	}
 
 	@PostMapping("/change-password")
@@ -42,6 +52,9 @@ public class PasswordController {
 		HttpSession session = request.getSession(false);
 		if (session == null || session.getAttribute("USERID") == null) {
 			return "redirect:/login";
+		}
+		if (isOtpPending(session)) {
+			return "redirect:/login-otp";
 		}
 
 		String userId = String.valueOf(session.getAttribute("USERID"));

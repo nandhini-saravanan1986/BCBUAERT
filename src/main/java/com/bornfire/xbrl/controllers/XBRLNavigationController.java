@@ -68,6 +68,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 import org.hibernate.SessionFactory;
 import org.slf4j.Logger;
@@ -527,6 +528,11 @@ public class XBRLNavigationController {
 
 		String roleId = (String) req.getSession().getAttribute("ROLEID");
 		// System.out.println("role id is : " + roleId);
+		String menus = String.valueOf(req.getSession().getAttribute("DOMAINID"));
+		boolean readOnly = formmode == null || "list".equals(formmode) || "view".equals(formmode);
+		if (!menus.contains("Adm-AccessRole") || (!readOnly && !canChangeRole(req, formmode))) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+		}
 		md.addAttribute("IPSRoleMenu", AccessRoleService.getRoleMenu(roleId));
 
 		if (formmode == null || formmode.equals("list")) {
@@ -632,6 +638,14 @@ public class XBRLNavigationController {
 	
 	
 
+	/** Access and Roles: both admins may add or edit a role, only the admin checker may verify or delete it. */
+	private static boolean canChangeRole(HttpServletRequest rq, String formmode) {
+		if ("add".equalsIgnoreCase(formmode) || "edit".equalsIgnoreCase(formmode)) {
+			return hasRole(rq, "ADM-M", "ADM-C");
+		}
+		return hasRole(rq, "ADM-C");
+	}
+
 	@RequestMapping(value = "createAccessRole", method = RequestMethod.POST)
 	@ResponseBody
 	public String createAccessRoleEn(@RequestParam("formmode") String formmode,
@@ -642,6 +656,10 @@ public class XBRLNavigationController {
 			@RequestParam(value = "auditUsValue", required = false) String auditUsValue,
 			@RequestParam(value = "finalString", required = false) String finalString,
 			@ModelAttribute AccessAndRoles alertparam, Model md, HttpServletRequest rq) {
+		if (!canChangeRole(rq, formmode)) {
+			return "Access denied. You are not allowed to " + ("verify".equalsIgnoreCase(formmode) ? "verify"
+					: "delete".equalsIgnoreCase(formmode) ? "delete" : "change") + " a role.";
+		}
 
 		String userid = (String) rq.getSession().getAttribute("USERID");
 		String roleId = (String) rq.getSession().getAttribute("ROLEID");
@@ -656,27 +674,13 @@ public class XBRLNavigationController {
 	@PostMapping("verifyRole")
 	@ResponseBody
 	public String verifyRole(@RequestParam("roleId") String roleId, HttpServletRequest rq) {
-		String userId = (String) rq.getSession().getAttribute("USERID");
-
-		Optional<AccessAndRoles> optionalRole = accessandrolesrepository.findById(roleId);
-
-		if (!optionalRole.isPresent()) {
-			return "Role not found. Cannot verify.";
+		if (!canChangeRole(rq, "verify")) {
+			return "Access denied. You are not allowed to verify a role.";
 		}
-
-		AccessAndRoles role = optionalRole.get();
-
-		if ("Y".equalsIgnoreCase(role.getEntityFlg())) {
-			return "Role already verified.";
-		}
-
-		role.setEntityFlg("Y");
-		role.setAuthUser(userId);
-		role.setAuthTime(new Date());
-
-		accessandrolesrepository.save(role);
-
-		return "Role verified successfully.";
+		AccessAndRoles role = new AccessAndRoles();
+		role.setRoleId(roleId);
+		return AccessRoleService.addPARAMETER(role, "verify", null, null, null, null, null, null,
+				(String) rq.getSession().getAttribute("USERID"));
 	}
 
 	@GetMapping("/checkRoleExists")
@@ -693,6 +697,14 @@ public class XBRLNavigationController {
 		String loginuserid = (String) req.getSession().getAttribute("USERID");
 		String WORKCLASSAC = (String) req.getSession().getAttribute("WORKCLASS");
 		String ROLEIDAC = (String) req.getSession().getAttribute("ROLEID");
+
+		String menus = String.valueOf(req.getSession().getAttribute("DOMAINID"));
+		boolean admin = hasRole(req, "ADM-M", "ADM-C");
+		if ((!admin && !menus.contains("Adm-Usrprf"))
+				|| (("add".equals(formmode) || "edit".equals(formmode)) && !admin)
+				|| ("verify".equals(formmode) && !hasRole(req, "ADM-C"))) {
+			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+		}
 
 		// Always provide these for dropdowns/logic
 		md.addAttribute("RuleIDType", accessandrolesrepository.roleidtype());
@@ -715,15 +727,27 @@ public class XBRLNavigationController {
 				user.setLogin_high("23:59");
 			} else {
 				user = loginServices.getUser(userid);
+				if (!user.hasRtAccess()) { // unknown user, or a user of Market Conduct only
+					return "redirect:/UserProfile?formmode=list";
+				}
 			}
 			md.addAttribute("userProfile", user);
 		}
 		return "XBRLUserprofile";
 	}
 
+	/** Same roles as the buttons on the User Profile screen, checked here because a hidden button is no protection. */
+	private static boolean hasRole(HttpServletRequest rq, String... roles) {
+		String role = String.valueOf(rq.getSession().getAttribute("ROLEID")).trim().toUpperCase();
+		return Arrays.asList(roles).contains(role);
+	}
+
 	@RequestMapping(value = "verifyUser", method = RequestMethod.POST)
 	@ResponseBody
 	public String verifyUser(@ModelAttribute UserProfile userprofile, Model md, HttpServletRequest rq) {
+		if (!hasRole(rq, "ADM-C")) {
+			return "Access denied. Only the admin checker can verify a user.";
+		}
 		String userid = (String) rq.getSession().getAttribute("USERID");
 		String msg = loginServices.verifyUser(userprofile, userid);
 
@@ -752,6 +776,9 @@ public class XBRLNavigationController {
 	@ResponseBody
 	public String createUser(@RequestParam("formmode") String formmode, @ModelAttribute UserProfile userprofile,
 			Model md, HttpServletRequest rq) {
+		if (!hasRole(rq, "ADM-M", "ADM-C")) {
+			return "Access denied. Only an admin can create or edit a user.";
+		}
 
 		String mob = (String) rq.getSession().getAttribute("MOBILENUMBER");
 		String role = (String) rq.getSession().getAttribute("ROLEDESC");
@@ -765,6 +792,9 @@ public class XBRLNavigationController {
 	@RequestMapping(value = "deleteuser", method = RequestMethod.POST)
 	@ResponseBody
 	public String deleteuser(@RequestParam("formmode") String userid, Model md, HttpServletRequest rq) {
+		if (!hasRole(rq, "ADM-C")) {
+			return "Access denied. Only the admin checker can delete a user.";
+		}
 
 		String msg = loginServices.deleteuser(userid);
 

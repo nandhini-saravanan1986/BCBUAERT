@@ -500,6 +500,10 @@
 				alert("Department is required.");
 				return;
 			}
+			if (!($("#applicationHidden").val() || "").trim()) {
+				alert("Please select at least one Application.");
+				return;
+			}
 			if (!workClass || !permissions || !moduleAccess) {
 				alert("Please select a Role ID and choose menu access using the search button next to Module Access.");
 				return;
@@ -642,6 +646,17 @@ document.addEventListener("DOMContentLoaded", function() {
         });
         updateSelection();
     }
+
+    // 5. Application: keep the ticked codes (RT, MC) in the hidden field that is submitted
+    const appHidden = document.getElementById('applicationHidden');
+    const appBoxes = document.querySelectorAll('.app-checkbox');
+    const savedApps = appHidden.value.split(',').map(v => v.trim());
+    appBoxes.forEach(cb => {
+        cb.checked = savedApps.includes(cb.value);
+        cb.addEventListener('change', function() {
+            appHidden.value = Array.from(appBoxes).filter(b => b.checked).map(b => b.value).join(',');
+        });
+    });
 });
 </script>
 </head>
@@ -692,6 +707,7 @@ document.addEventListener("DOMContentLoaded", function() {
 								<th style="text-align:left;">USER NAME</th>
 								<th style="text-align:left;">EMP ID</th>
 								<th style="text-align:left;">BRANCH NAME</th>
+								<th style="text-align:left;">APPLICATION</th>
 								<th style="text-align:left;">STATUS</th>
 								<th>ACTION</th>
 							</tr>
@@ -702,6 +718,7 @@ document.addEventListener("DOMContentLoaded", function() {
 								<td th:text="${up.username}"></td>
 								<td th:text="${up.empid}"></td>
 								<td th:text="${up.branch_name}"></td>
+								<td th:text="${up.application != null ? #strings.replace(up.application, ',', ', ') : ''}"></td>
 								<td>
 									<span th:if="${up.entity_flg == 'Y'}"
 										class="text-success font-weight-bold">Verified</span>
@@ -795,6 +812,24 @@ document.addEventListener("DOMContentLoaded", function() {
 							<div class="col-sm-3">
 								<input type="text" th:field="*{branch_name}" id="branchName"
 									class="form-control form-control-sm" readonly>
+							</div>
+						</div>
+
+						<!-- Application -->
+						<div class="row formline">
+							<label class="col-sm-2">Application <span class="text-danger">*</span></label>
+							<div class="col-sm-3">
+								<input type="hidden" th:field="*{application}" id="applicationHidden" />
+								<div class="form-check form-check-inline">
+									<input class="form-check-input app-checkbox" type="checkbox" id="app_risk" value="RT"
+										th:disabled="${formmode == 'view' || formmode == 'verify'}">
+									<label class="form-check-label" for="app_risk">Risk</label>
+								</div>
+								<div class="form-check form-check-inline">
+									<input class="form-check-input app-checkbox" type="checkbox" id="app_mc" value="MC"
+										th:disabled="${formmode == 'view' || formmode == 'verify'}">
+									<label class="form-check-label" for="app_mc">Market Conduct</label>
+								</div>
 							</div>
 						</div>
 
@@ -1048,6 +1083,9 @@ document.addEventListener("DOMContentLoaded", function() {
 													value="MC-MC_Ser_audit"> Market Conduct — Market
 													Conduct Service Audit</label>
 											</div>
+											<div class="module-item">
+												<label><input type="checkbox" name="domId" value="MC-MC_DeptSignOff" disabled> Market Conduct — Dept Sign Off Status</label>
+											</div>
 										</div>
 										<div class="category-head">Audit</div>
 										<div class="module-grid">
@@ -1161,6 +1199,9 @@ document.addEventListener("DOMContentLoaded", function() {
 								<label><input type="checkbox" name="domId"
 									value="MC-MC_Ser_audit"> Market Conduct — Market
 									Conduct Service Audit</label>
+							</div>
+							<div class="module-item">
+								<label><input type="checkbox" name="domId" value="MC-MC_DeptSignOff"> Market Conduct — Dept Sign Off Status</label>
 							</div>
 						</div>
 						<div class="category-head">Audit</div>

@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.web.filter.DelegatingFilterProxy;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -24,6 +25,12 @@ public class XbrlWebApp implements WebMvcConfigurer {
     }
 	
 	
+	@Override
+	public void addInterceptors(InterceptorRegistry registry) {
+		registry.addInterceptor(new LoginOtpInterceptor()).excludePathPatterns("/login", "/login-otp",
+				"/change-password", "/forget-password", "/forget-password/**", "/error");
+	}
+
 	@Bean
 	protected javax.servlet.Filter[] metricsFilter() {
 		DelegatingFilterProxy delegateFilterProxy = new DelegatingFilterProxy();

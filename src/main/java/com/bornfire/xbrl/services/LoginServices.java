@@ -125,7 +125,13 @@ public class LoginServices {
 
 	public Iterable<UserProfile> getUsersList() {
 
-		Iterable<UserProfile> users = userProfileRep.findAll();
+		// the table is shared with the Market Conduct application: only RT users are listed here
+		List<UserProfile> users = new java.util.ArrayList<>();
+		for (UserProfile user : userProfileRep.findAll()) {
+			if (user.hasRtAccess()) {
+				users.add(user);
+			}
+		}
 
 		return users;
 
@@ -158,7 +164,20 @@ public class LoginServices {
 		String msg = "";
 
 		try {
+			String application = UserProfile.normalizeApplication(userProfile.getApplication());
+			if (application == null) {
+				return "Please select at least one Application.";
+			}
+			userProfile.setApplication(application);
+			if (userProfile.getUserid() == null || userProfile.getUserid().trim().isEmpty()) {
+				return "User ID is required.";
+			}
+
 			if ("add".equalsIgnoreCase(formmode)) {
+				userProfile.setUserid(userProfile.getUserid().trim());
+				if (userProfileRep.existsByUseridIgnoreCase(userProfile.getUserid())) {
+					return "User ID already exists. It may belong to a user of the Market Conduct application.";
+				}
 				UserProfile up = userProfile;
 				String roleSyncError = syncRoleAccessFromMaster(up);
 				if (roleSyncError != null) {
@@ -259,6 +278,9 @@ public class LoginServices {
 				Map<String, String> changeMap = new HashMap<>();
 				if (upOptional.isPresent()) {
 					UserProfile up = upOptional.get();
+					if (!up.hasRtAccess()) {
+						return "This user does not belong to RiskInsights.";
+					}
 
 					userProfile.setPassword(up.getPassword());
 					String roleSyncError = syncRoleAccessFromMaster(userProfile);
@@ -401,22 +423,19 @@ public class LoginServices {
 	            return "User not found";
 	        }
 
-	        // Update username if provided
-	        if (userProfile.getUsername() != null && !userProfile.getUsername().trim().isEmpty()) {
-	            String username = userProfile.getUsername().trim();
-	            user.setUsername(username);
-	            user.setEmp_name(username);
+	        if (!user.hasRtAccess()) {
+	            return "This user does not belong to RiskInsights.";
+	        }
+	        if ("Y".equals(user.getEntity_flg())) {
+	            return "User is already verified.";
+	        }
+	        if (inputUser == null || inputUser.equalsIgnoreCase(user.getEntry_user())
+	                || inputUser.equalsIgnoreCase(user.getModify_user())
+	                || inputUser.equalsIgnoreCase(user.getUserid())) {
+	            return "Maker-Checker Violation: Same user cannot verify.";
 	        }
 
-	        // Update department if provided
-	        if (userProfile.getDepartment() != null) {
-	            user.setDepartment(userProfile.getDepartment());
-	        }
-
-	        // Update role if provided
-	        if (userProfile.getRole_id() != null) {
-	            user.setRole_id(userProfile.getRole_id());
-	        }
+	        // name, role, department and application stay as the maker saved them: the checker only approves
 
 	        // Login Status
 	        String loginStatus = userProfile.getLogin_status();
@@ -702,6 +721,12 @@ public class LoginServices {
 		try {
 			Optional<UserProfile> user = userProfileRep.findById(userid);
 			if (user.isPresent()) {
+				if (!user.get().hasRtAccess()) {
+					return "This user does not belong to RiskInsights.";
+				}
+				if (user.get().getApplication().toUpperCase().contains("MC")) {
+					return "This user also uses Market Conduct. Remove RT from the Application instead of deleting.";
+				}
 
 				userProfileRep.deleteById(userid);
 				auditservice.createBusinessAudit(user.get().getUserid(), "Delete User", "UserProfile - Delete User",

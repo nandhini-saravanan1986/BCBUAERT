@@ -146,6 +146,10 @@ public class XBRLWebSecurity extends WebSecurityConfigurerAdapter {
 							
 							throw new BadCredentialsException("Authentication failed");
 
+						} else if (!usr.hasRtAccess()) {
+
+							throw new DisabledException("You do not have access to RiskInsights");
+
 						} else {
 							
 							return new UsernamePasswordAuthenticationToken(userid, password, Collections.emptyList());

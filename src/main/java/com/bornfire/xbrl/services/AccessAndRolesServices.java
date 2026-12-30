@@ -64,6 +64,14 @@ public class AccessAndRolesServices {
 	    String msg = "";
 	    if ("add".equalsIgnoreCase(formmode)) {
 
+	        if (alertparam.getRoleId() == null || alertparam.getRoleId().trim().isEmpty()) {
+	            return "Role ID is missing. Cannot add.";
+	        }
+	        alertparam.setRoleId(alertparam.getRoleId().trim());
+	        if (accessandrolesrepository.existsById(alertparam.getRoleId())) {
+	            return "Role ID already exists. Please select a different one.";
+	        }
+
 	        alertparam.setDelFlg("N");
 	        alertparam.setModifyFlg("N");
 	        alertparam.setEntityFlg("N");
@@ -286,7 +294,14 @@ public class AccessAndRolesServices {
 	        }
 
 	        AccessAndRoles accessRole = user.get();
-	        
+	        if ("Y".equalsIgnoreCase(accessRole.getEntityFlg())) {
+	            return "Role is already verified.";
+	        }
+	        if (USERID == null || USERID.equalsIgnoreCase(accessRole.getEntryUser())
+	                || USERID.equalsIgnoreCase(accessRole.getModifyUser())) {
+	            return "Maker-Checker Violation: Same user cannot verify.";
+	        }
+
 	        accessRole.setDelFlg("N");
 	        accessRole.setModifyFlg("N");
 	        accessRole.setEntityFlg("Y");
